@@ -1,0 +1,53 @@
+# Lightweight local Docker Compose for Windows Docker Desktop
+# Reuses existing `businesslens-n8n` container (http://localhost:5678) — NO duplicate n8n service.
+# Redis is DISABLED by default. Enable only when needed: docker compose --profile cache up -d
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vayu-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vayu_intelligence}
+      POSTGRES_USER: ${POSTGRES_USER:-vayu_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vayu_local_dev_password}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - vayu_postgres_data:/var/lib/postgresql/data
+    mem_limit: 256m
+    cpus: 0.5
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=64MB"
+      - "-c"
+      - "max_connections=30"
+      - "-c"
+      - "work_mem=4MB"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vayu_app} -d ${POSTGRES_DB:-vayu_intelligence}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Optional Redis cache/queue — DISABLED by default to save RAM on Windows Docker Desktop.
+  # Start explicitly with: docker compose --profile cache up -d
+  redis:
+    image: redis:7-alpine
+    container_name: vayu-redis
+    profiles: ["cache"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    mem_limit: 64m
+    cpus: 0.25
+    command: ["redis-server", "--maxmemory", "48mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  vayu_postgres_data:

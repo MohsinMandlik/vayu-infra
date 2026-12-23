@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Browser Voice Testing — Vayu Infra</title>
+  <link rel="stylesheet" href="/css/intelligence.css" />
+  <style>
+    .bv-indicators { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .bv-pill { font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px; background: var(--surface-subtle); color: var(--text-sec); border: 1px solid var(--border); }
+    .bv-pill.active-user { background: var(--blue-bg); color: var(--blue); border-color: var(--blue-border); }
+    .bv-pill.active-agent { background: var(--green-bg); color: var(--green-text); border-color: var(--green-border); }
+    .bv-pill.active-live { background: var(--red-bg); color: var(--red-text); border-color: var(--red-border); }
+    .bv-transcript { max-height: 320px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--surface-muted); display: flex; flex-direction: column; gap: 8px; }
+    .bv-msg { padding: 8px 12px; border-radius: 8px; font-size: 13px; max-width: 85%; color: var(--text); }
+    .bv-msg.user { align-self: flex-end; background: var(--primary-light); border: 1px solid var(--border-info); }
+    .bv-msg.agent { align-self: flex-start; background: var(--card); border: 1px solid var(--border); }
+    .bv-msg-meta { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+  </style>
+</head>
+<body>
+  <div class="pi-shell">
+    <aside class="pi-sidebar">
+      <div class="pi-brand">
+        <div class="pi-brand-mark">VI</div>
+        <div>
+          <div class="pi-brand-name">Vayu Infra</div>
+          <div class="pi-brand-sub">BROWSER VOICE TEST</div>
+        </div>
+      </div>
+      <nav class="pi-nav" aria-label="Primary navigation">
+        <div class="pi-nav-group">
+          <div class="pi-nav-group-label">Analytics</div>
+          <a class="pi-nav-link" href="/#overview"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Overview</span></a>
+          <a class="pi-nav-link" href="/#calls"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Call Analytics</span></a>
+          <a class="pi-nav-link" href="/#funnel"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span>Conversion Funnel</span></a>
+          <a class="pi-nav-link" href="/#campaigns"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg><span>Campaigns</span></a>
+          <a class="pi-nav-link" href="/#business-funnel"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg><span>Business Funnel</span></a>
+        </div>
+
+        <div class="pi-nav-group">
+          <div class="pi-nav-group-label">AI Quality &amp; Operations</div>
+          <a class="pi-nav-link" href="/#evaluations"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Conversation Quality</span></a>
+          <a class="pi-nav-link" href="/#rca"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Root Cause Analysis</span></a>
+          <a class="pi-nav-link" href="/#testing"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Agent Testing</span></a>
+          <a class="pi-nav-link" href="/#reports"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><span>Reports</span></a>
+        </div>
+
+        <div class="pi-nav-group">
+          <div class="pi-nav-group-label">Voice Lab</div>
+          <a class="pi-nav-link" href="/#prompts"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg><span>Prompt Versions</span></a>
+          <a class="pi-nav-link active" href="/browser-voice.html"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg><span>Browser Voice</span></a>
+        </div>
+      </nav>
+      <div class="pi-sidebar-footer">
+        <div class="pi-meta-row"><span>Key Storage</span><strong>Backend Only</strong></div>
+        <div class="pi-meta-row"><span>Audio Saved</span><strong>Never</strong></div>
+        <div class="pi-meta-row"><span>Exotel Used</span><strong>No (₹0)</strong></div>
+      </div>
+    </aside>
+
+    <div class="pi-main">
+      <div class="pi-main-inner">
+      <header class="pi-header">
+        <div>
+          <div class="pi-title-row">
+            <h1>Browser Voice Testing</h1>
+            <span class="mode-badge mode-sim" id="bvModeBadge">SIMULATION (₹0)</span>
+          </div>
+          <p class="pi-subtitle">Backend-proxied Sarvam voice testing and zero-cost simulation from your browser microphone.</p>
+        </div>
+        <div class="bv-indicators">
+          <span class="bv-pill" id="connPill">Disconnected</span>
+          <span class="bv-pill" id="userSpeakPill">User: Idle</span>
+          <span class="bv-pill" id="agentSpeakPill">Agent: Idle</span>
+          <span class="bv-pill" id="timerPill">00:00 / 02:00</span>
+        </div>
+      </header>
+
+      <!-- Honest Capability Notice -->
+      <div class="pi-banner pi-banner-warn">
+        <strong>Architecture &amp; Privacy Notice:</strong>
+        <strong>SIMULATION mode</strong> uses your browser's <em>Web Speech API</em> (<code>SpeechRecognition</code>) + context-aware local agent — <strong>0 Sarvam API credits</strong> (note: Chrome/Edge Web Speech API may send audio to the browser vendor's speech service).
+        <strong>BROWSER_LIVE mode</strong> uses <strong>turn-based STT → LLM → TTS</strong> via Sarvam REST APIs (no full-duplex WebSocket streaming, no partial transcripts, no true mid-sentence barge-in).
+      </div>
+
+      <!-- Error Banner -->
+      <div class="pi-state hidden" id="bvError" role="alert"></div>
+
+      <!-- Session Controls -->
+      <section class="pi-card" style="margin-bottom:16px;">
+        <div class="pi-filters" style="box-shadow:none;border:none;padding:0;margin-bottom:14px;">
+          <div class="pi-filter-group">
+            <label for="bvModeSelect">Testing Mode</label>
+            <select id="bvModeSelect">
+              <option value="SIMULATION" selected>SIMULATION Dry-Run (₹0)</option>
+              <option value="BROWSER_LIVE">BROWSER_LIVE — Sarvam (Consumes Credits)</option>
+            </select>
+          </div>
+          <div class="pi-filter-group">
+            <label for="bvLangSelect">Language</label>
+            <select id="bvLangSelect">
+              <option value="en-IN">English (en-IN)</option>
+              <option value="hi-IN">Hindi (hi-IN)</option>
+              <option value="kn-IN">Kannada (kn-IN)</option>
+            </select>
+          </div>
+          <div class="pi-filter-group">
+            <label for="bvMaxDuration">Max Duration (sec)</label>
+            <input type="number" id="bvMaxDuration" value="120" min="30" max="600" style="border:1px solid #E2E8F0;border-radius:8px;padding:7px 10px;font-size:13px;" />
+          </div>
+          <div class="pi-filter-group">
+            <label for="bvMaxTurns">Max Turns (LIVE)</label>
+            <input type="number" id="bvMaxTurns" value="6" min="1" max="20" style="border:1px solid #E2E8F0;border-radius:8px;padding:7px 10px;font-size:13px;width:82px;" />
+          </div>
+          <div class="pi-filter-group" style="justify-content:flex-end;">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;margin-bottom:8px;">
+              <input type="checkbox" id="bvAutoDetectLang" checked />
+              <span>Auto-detect lang (STT)</span>
+            </label>
+          </div>
+          <div class="pi-filter-actions">
+            <button class="pi-btn pi-btn-primary" id="bvStartBtn" type="button">🎙 Start Voice Session</button>
+            <button class="pi-btn" id="bvMuteBtn" type="button" disabled>Mute Mic</button>
+            <button class="pi-btn" id="bvEndBtn" type="button" disabled>■ End Session</button>
+          </div>
+        </div>
+
+        <!-- Explicit Cost Warning for LIVE mode -->
+        <div class="pi-banner hidden" id="bvCostWarning" style="background:var(--red-bg);border:1px solid var(--red-border);color:var(--red-text);margin-bottom:0;">
+          <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;">
+            <input type="checkbox" id="bvCostConfirmCheck" style="margin-top:3px;" />
+            <span>
+              <strong>Credit Usage Warning:</strong> Starting a <code>BROWSER_LIVE</code> session sends each spoken turn directly to Sarvam AI APIs (no automatic retries, max 1 active LIVE session, default 2-minute cap). Remaining credit balance is <strong>not</strong> verified automatically here, and credits may not equal ₹1 each — please check your Sarvam dashboard balance first. I explicitly authorize live API usage for this single session.
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Local Zero-Cost Microphone Diagnostic (NO Sarvam API calls) -->
+      <section class="pi-card" style="margin-bottom:16px;border-color:var(--border-info);background:var(--surface-info);">
+        <div class="pi-card-head">
+          <div>
+            <h3>Local Microphone Diagnostic (₹0 — No Data Sent to Sarvam)</h3>
+            <span class="pi-section-note">Verifies <code>getUserMedia()</code>, selected device, <code>AudioContext.state</code>, live waveform, RMS level, and 16kHz WAV encoding locally.</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="pi-btn pi-btn-primary" id="diagStartBtn" type="button">Start Mic Test</button>
+            <button class="pi-btn" id="diagStopBtn" type="button" disabled>Stop &amp; Inspect WAV</button>
+            <button class="pi-btn" id="diagPlayBtn" type="button" disabled>Play Back Clip</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;">
+          <div class="pi-filter-group" style="flex:1;min-width:240px;">
+            <label for="bvMicSelect">Microphone Device</label>
+            <select id="bvMicSelect">
+              <option value="">Default Browser Microphone</option>
+            </select>
+          </div>
+          <div class="bv-indicators">
+            <span class="bv-pill" id="diagSoundPill">Sound: Not Testing</span>
+            <span class="bv-pill" id="diagCtxPill">AudioCtx: —</span>
+          </div>
+        </div>
+        <canvas id="diagCanvas" width="760" height="84" style="width:100%;height:84px;border:1px solid var(--border);border-radius:8px;background:var(--card);display:block;"></canvas>
+        <div id="diagStats" style="margin-top:10px;font-size:12px;color:var(--text-sec);font-family:monospace;white-space:pre-wrap;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;">Click "Start Mic Test" and speak normally for 3–5 seconds. Nothing leaves your browser.</div>
+      </section>
+
+      <!-- Live Conversation & Text Fallback -->
+      <section class="pi-card" style="margin-bottom:16px;">
+        <div class="pi-card-head">
+          <h3>Live Conversation Transcript</h3>
+          <span class="pi-chip" id="bvSessionMeta">No active session</span>
+        </div>
+        <div class="bv-indicators" id="bvLatencyBar" style="margin-bottom:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-muted);">
+          <span class="bv-pill" id="latSttPill">STT: —</span>
+          <span class="bv-pill" id="latLlmPill">LLM: —</span>
+          <span class="bv-pill" id="latTtsPill">TTS: —</span>
+          <span class="bv-pill" id="latTotalPill" title="Backend turn time from LIVE request start to TTS JSON receipt (excludes browser encode/upload, DB writes, and playback prep).">Backend Total: —</span>
+          <span class="bv-pill" id="latClientRtPill" title="Browser turn submission to backend JSON response receipt.">Client RT: —</span>
+          <span class="bv-pill" id="latPlayPrepPill" title="Response receipt to browser audio playback readiness (canplay).">Playback Prep: —</span>
+          <span class="bv-pill" id="bvTurnPill">Turns: 0 / —</span>
+          <span class="bv-pill" id="bvActiveLangPill">Lang: —</span>
+          <button class="pi-btn" id="bvReplayAudioBtn" type="button" disabled style="margin-left:auto;padding:4px 10px;font-size:12px;">↻ Replay Last Audio</button>
+        </div>
+        <div class="bv-transcript" id="bvTranscript">
+          <div class="pi-empty" style="padding:18px;">Click <strong>Start Voice Session</strong> above. Use <code>SIMULATION</code> mode first to verify the workflow at ₹0.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:12px;">
+          <input type="text" id="bvTextInput" placeholder="Optional: type a turn to send without microphone (useful for quick ₹0 dry-run)..." style="flex:1;border:1px solid #E2E8F0;border-radius:8px;padding:8px 12px;font-size:13px;" disabled />
+          <button class="pi-btn" id="bvSendTextBtn" type="button" disabled>Send Turn</button>
+          <button class="pi-btn pi-btn-primary" id="bvPushToTalkBtn" type="button" disabled>Start Speaking</button>
+        </div>
+      </section>
+
+      <!-- Recent Browser Voice Sessions -->
+      <section class="pi-card pi-table-card bv-sessions-card">
+        <div class="pi-card-head">
+          <div>
+            <h3>Session History</h3>
+            <span class="pi-section-note">Saved <code>BROWSER_LIVE</code> and <code>BROWSER_SIMULATION</code> conversations</span>
+          </div>
+          <button class="pi-btn" id="bvRefreshSessionsBtn" type="button">↻ Refresh</button>
+        </div>
+        <div class="pi-table-wrap">
+          <table class="pi-table">
+            <thead>
+              <tr>
+                <th>Session ID</th>
+                <th>Provider</th>
+                <th>Mode</th>
+                <th>Language</th>
+                <th>Prompt</th>
+                <th class="num">Turns</th>
+                <th class="num">Duration</th>
+                <th class="num">Avg Latency</th>
+                <th>Status</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="bvSessionsBody"></tbody>
+          </table>
+        </div>
+      </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Session Detail Modal (wired to GET /api/browser-voice/sessions/:id) -->
+  <div id="bvDetailModal" class="hidden bv-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="bvDetailTitle">
+    <div class="bv-modal-dialog">
+      <div class="bv-modal-header">
+        <div>
+          <h2 id="bvDetailTitle" class="bv-modal-title">Session Details</h2>
+          <div id="bvDetailSubtitle" class="bv-modal-subtitle"></div>
+        </div>
+        <button class="pi-btn" id="bvDetailCloseBtn" type="button">✕ Close</button>
+      </div>
+      <div id="bvDetailState" class="pi-state hidden" style="margin-bottom:14px;"></div>
+      <div id="bvDetailContent" class="hidden">
+        <div class="bv-detail-section">
+          <h3 class="bv-detail-section-title">Session Overview</h3>
+          <div id="bvDetailMeta" class="bv-detail-meta-grid"></div>
+        </div>
+
+        <div class="bv-detail-section">
+          <h3 class="bv-detail-section-title">Extracted Customer Attributes</h3>
+          <div id="bvDetailAttrs" class="bv-detail-attrs-box"></div>
+        </div>
+
+        <div class="bv-detail-section">
+          <h3 class="bv-detail-section-title">Performance Information (Per-Turn Latency)</h3>
+          <div class="bv-detail-table-wrap">
+            <table class="pi-table">
+              <thead>
+                <tr>
+                  <th>Turn</th>
+                  <th>Lang</th>
+                  <th>Speaker</th>
+                  <th class="num">STT (ms)</th>
+                  <th class="num">LLM (ms)</th>
+                  <th class="num">TTS (ms)</th>
+                  <th class="num">Backend Total (ms)</th>
+                </tr>
+              </thead>
+              <tbody id="bvDetailLatencyBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bv-detail-section">
+          <h3 class="bv-detail-section-title">Conversation Transcript</h3>
+          <div id="bvDetailTranscript" class="bv-transcript bv-detail-transcript"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/auth-client.js"></script>
+  <script src="/js/browser-voice.js"></script>
+</body>
+</html>

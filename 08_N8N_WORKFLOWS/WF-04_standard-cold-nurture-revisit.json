@@ -1,0 +1,382 @@
+{
+  "id": "1rIcDz65n7u6an1I",
+  "name": "[VI-L2SV] WF-04 Standard+Cold Nurture & Revisit Scheduler",
+  "active": false,
+  "isArchived": false,
+  "versionId": "b8db7c2a-0aed-4674-8b1a-e29d8bc1867f",
+  "nodes": [
+    {
+      "id": "wh_nurt",
+      "name": "Webhook (Nurture / Reply Trigger)",
+      "notes": "PHASE 1 MOCK: Triggers Standard+Cold nurture tick or inbound positive/STOP reply. Add Auth in Phase 2.",
+      "parameters": {
+        "authentication": "none",
+        "httpMethod": "POST",
+        "path": "vayu-infra-mock/nurture-step",
+        "responseMode": "lastNode"
+      },
+      "position": [
+        100,
+        140
+      ],
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "f3ab99b1-efb3-44ca-bd84-f25017318500"
+    },
+    {
+      "id": "ewt_nurt",
+      "name": "Execute Workflow Trigger",
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "position": [
+        100,
+        340
+      ],
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1
+    },
+    {
+      "id": "eval_nurt",
+      "name": "Evaluate Nurture State, STOP & 1/Day Cap",
+      "notes": "BR-018, BR-028, BR-029, BR-031: Enforces STOP, max 1 msg/day, 5-step sequence, Warm takeover, and 3-6 month revisit.",
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst STEPS = [\n  { step: 1, label: \"Project link + brochure\", copy: \"Here is the project link and brochure for your shortlisted project.\" },\n  { step: 2, label: \"Did you find time to visit?\", copy: \"Did you find time to visit?\" },\n  { step: 3, label: \"Would you like a call instead?\", copy: \"Would you like a call instead?\" },\n  { step: 4, label: \"Soft interest nudge\", copy: \"Just sharing an update — this project is seeing good interest.\" },\n  { step: 5, label: \"Soft close\", copy: \"We're here whenever you're free.\" }\n];\nreturn items.map((item) => {\n  try {\n    const raw = item.json?.body ?? item.json ?? {};\n    const reply = String(raw.reply_text || raw.message || \"\").trim();\n    const optOut = Boolean(raw.opt_out_stop) || reply.toUpperCase() === \"STOP\";\n    const positive = Boolean(raw.positive_reply) || /^(yes|interested|visit|book|call)$/i.test(reply);\n    const sentToday = Number(raw.outbound_sent_today ?? 0);\n    const currentStep = Number(raw.nurture_step ?? 0); // 0 before step 1\n\n    let action = \"SEND_NEXT_STEP\";\n    let nextStepObj = null;\n\n    if (optOut) {\n      action = \"STOP_OPT_OUT\";\n    } else if (positive) {\n      action = \"MOVE_TO_WARM\";\n    } else if (sentToday >= 1) {\n      action = \"DEFER_DAILY_CAP\";\n    } else if (currentStep >= 5) {\n      action = \"LONG_TERM_NURTURE\";\n    } else {\n      nextStepObj = STEPS[currentStep] || STEPS[0];\n    }\n\n    return {\n      json: {\n        correlation_id: raw.correlation_id || `MOCK-CORR-${Date.now()}`,\n        lead_id: raw.lead_id || \"MOCK-LEAD-001\",\n        name: raw.name || \"Test Prospect\",\n        phone: raw.phone || \"+910000000001\",\n        matched_project: raw.matched_project || \"MOCK_PROJECT\",\n        route_quadrant: \"STANDARD_COLD\",\n        event_type: \"book_visit\",\n        nurture_action: action,\n        current_step: currentStep,\n        next_step: nextStepObj,\n        outbound_sent_today: sentToday,\n        evaluated_at: DateTime.now().toISO()\n      }\n    };\n  } catch (e) {\n    return { json: { nurture_action: \"DEFER_DAILY_CAP\", error: String(e.message) } };\n  }\n});",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        360,
+        240
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "sw_nurt_4",
+      "name": "Route Nurture Action",
+      "parameters": {
+        "looseTypeValidation": false,
+        "mode": "rules",
+        "options": {
+          "fallbackOutput": "extra",
+          "ignoreCase": true,
+          "renameFallbackOutput": "Default Next Step"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "n_stop",
+                    "leftValue": "={{ $json.nurture_action }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "STOP_OPT_OUT"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "STOP Opt-Out",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "n_warm",
+                    "leftValue": "={{ $json.nurture_action }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "MOVE_TO_WARM"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Positive Reply (Move to Warm)",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "n_cap",
+                    "leftValue": "={{ $json.nurture_action }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "DEFER_DAILY_CAP"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Daily Cap Reached (1/day)",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "n_send",
+                    "leftValue": "={{ $json.nurture_action }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "SEND_NEXT_STEP"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Send Next Step (1..5)",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "n_lt",
+                    "leftValue": "={{ $json.nurture_action }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "LONG_TERM_NURTURE"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Long-Term Nurture (3-6m)",
+              "renameOutput": true
+            }
+          ]
+        }
+      },
+      "position": [
+        620,
+        240
+      ],
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4
+    },
+    {
+      "id": "mock_stop_4",
+      "name": "[MOCK] Remove From All Sequences Immediately",
+      "notes": "BR-028: Immediate opt-out removal.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"OPTED_OUT_STOP\", action: \"REMOVED_FROM_ALL_SEQUENCES\" } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        920,
+        40
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "call_wf05_4",
+      "name": "Call WF-05 Warm Takeover & Booking",
+      "notes": "BR-018: Lead responded positively -> Move to Warm: CRM Manager takes over.",
+      "parameters": {
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "[VI-L2SV] WF-05 Site Visit Booking, Confirmations & No-Show Loop",
+          "mode": "id",
+          "value": "w2eMWTd3rEASLCee"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {}
+        }
+      },
+      "position": [
+        920,
+        160
+      ],
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2
+    },
+    {
+      "id": "mock_cap_4",
+      "name": "[MOCK] Defer Outbound (1 Msg/Day Cap)",
+      "notes": "BR-029: Enforces RULE max 1 outbound message/day per lead across all sequences.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"DEFERRED_DAILY_CAP_1_PER_DAY\", outbound_sent: false } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        920,
+        280
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_send_4",
+      "name": "[MOCK] Send Next Standard+Cold WhatsApp Step",
+      "notes": "BR-018: Sends current step of 5-step Standard+Cold sequence.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst step = item.next_step || { step: 1, label: \"Project link + brochure\", copy: \"Here is the project link and brochure.\" };\nreturn [{\n  json: {\n    ...item,\n    status: `NURTURE_STEP_${step.step}_SENT`,\n    nurture_step: step.step,\n    sent_label: step.label,\n    sent_copy: step.copy,\n    outbound_sent_today: (item.outbound_sent_today || 0) + 1\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        920,
+        400
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_lt_4",
+      "name": "[MOCK] Move to Long-Term Nurture (3-6m Revisit)",
+      "notes": "BR-018, BR-031: No response after full 5-step sequence -> Long-term nurture + 3-6 month soft revisit (\"new project launched, interested?\").",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{\n  json: {\n    ...item,\n    status: \"LONG_TERM_NURTURE_LIST\",\n    nurture_list: \"offers_deals_events\",\n    soft_revisit_months: \"3-6\",\n    soft_revisit_prompt: \"New project launched, interested?\",\n    permanently_closed: false\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        920,
+        540
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    }
+  ],
+  "connections": {
+    "Evaluate Nurture State, STOP & 1/Day Cap": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Route Nurture Action",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Evaluate Nurture State, STOP & 1/Day Cap",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Route Nurture Action": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Remove From All Sequences Immediately",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Call WF-05 Warm Takeover & Booking",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Defer Outbound (1 Msg/Day Cap)",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Send Next Standard+Cold WhatsApp Step",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Move to Long-Term Nurture (3-6m Revisit)",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Send Next Standard+Cold WhatsApp Step",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Webhook (Nurture / Reply Trigger)": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Evaluate Nurture State, STOP & 1/Day Cap",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "errorWorkflow": "NhuuQOq8IbTMBH3r"
+  },
+  "tags": [],
+  "meta": null,
+  "sanitizationNote": "Removed shared project owner PII before repository export."
+}

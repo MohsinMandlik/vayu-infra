@@ -1,0 +1,502 @@
+{
+  "id": "1UUbMdyAQfpIpJ9A",
+  "name": "[VI-L2SV] WF-03 Project Matching, 2-Axis Scoring & Routing",
+  "active": false,
+  "isArchived": false,
+  "versionId": "004336ab-a01d-45a2-ae17-cf74e3ff5b93",
+  "nodes": [
+    {
+      "id": "wh_match",
+      "name": "Webhook (Match & Route)",
+      "notes": "PHASE 1 MOCK: Direct entry for testing Page 2 project matching & routing. Add Auth in Phase 2.",
+      "parameters": {
+        "authentication": "none",
+        "httpMethod": "POST",
+        "path": "vayu-infra-mock/match-and-route",
+        "responseMode": "lastNode"
+      },
+      "position": [
+        100,
+        140
+      ],
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "1ee85b52-5c4a-4b64-b119-f8965b37ae80"
+    },
+    {
+      "id": "ewt_match",
+      "name": "Execute Workflow Trigger",
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "position": [
+        100,
+        340
+      ],
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1
+    },
+    {
+      "id": "mock_match_3",
+      "name": "[MOCK] Match Budget + Location + Type in CRM",
+      "notes": "BR-002, BR-012: Synthetic mock catalog (NOT real pricing/availability). Replace with live CRM catalog & nearby-area tags in Phase 2.",
+      "parameters": {
+        "jsCode": "const items = $input.all();\n// Strictly synthetic Phase 1 mock catalog (zero real Vayu pricing assumed)\nconst MOCK_CATALOG = [\n  { id: \"MOCK-PRJ-1\", name: \"MOCK_PROJECT_PLOT_EAST\", property_type: \"plot\", zone: \"East\", nearby_tags: [\"east zone\", \"whitefield\", \"sarjapur\"], min_budget_lakhs: 30, max_budget_lakhs: 80, region_manager: \"MOCK_RM_EAST\" },\n  { id: \"MOCK-PRJ-2\", name: \"MOCK_PROJECT_APT_NORTH\", property_type: \"apartment\", zone: \"North\", nearby_tags: [\"north zone\", \"hebbal\", \"airport road\"], min_budget_lakhs: 35, max_budget_lakhs: 90, region_manager: \"MOCK_RM_NORTH\" }\n];\nreturn items.map((item) => {\n  try {\n    const raw = item.json?.body ?? item.json ?? {};\n    const propType = String(raw.property_type || \"plot\").toLowerCase();\n    const loc = String(raw.location || \"\").toLowerCase();\n    const budget = Number(raw.budget_lakhs ?? 50);\n    const forceNoMatch = Boolean(raw.simulate_no_match);\n\n    const matches = forceNoMatch ? [] : MOCK_CATALOG.filter((p) => {\n      const typeOk = !propType || p.property_type === propType;\n      const budgetOk = budget >= p.min_budget_lakhs && budget <= p.max_budget_lakhs;\n      const locOk = !loc || p.zone.toLowerCase() === loc || p.nearby_tags.some((t) => loc.includes(t));\n      return typeOk && budgetOk && locOk;\n    });\n\n    return {\n      json: {\n        ...raw,\n        correlation_id: raw.correlation_id || `MOCK-CORR-${Date.now()}`,\n        match_found: matches.length > 0,\n        matched_projects: matches,\n        matched_project: matches[0]?.name || null,\n        assigned_manager: matches[0]?.region_manager || \"MOCK_DEFAULT_CRM_MANAGER\"\n      }\n    };\n  } catch (e) {\n    return { json: { match_found: false, matched_projects: [], error: String(e.message) } };\n  }\n});",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        360,
+        240
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_match_3",
+      "name": "Project Match Found?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_match3",
+              "leftValue": "={{ $json.match_found }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        620,
+        240
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_nomatch_3",
+      "name": "[MOCK] Flag Manual Review + Graceful Holding Reply",
+      "notes": "BR-013: No current match -> flag to Sales/CRM Manager (waitlist, alternatives, or drop) + graceful holding reply (no overpromising).",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{\n  json: {\n    ...item,\n    status: \"NO_CURRENT_MATCH_MANUAL_REVIEW\",\n    holding_reply: \"Thank you for sharing your requirements. Our specialist will review matching options and get back to you shortly.\",\n    overpromising_prevented: true,\n    flagged_to: \"Sales / CRM Manager\"\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        900,
+        460
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_score_3",
+      "name": "[MOCK] Share Projects, 2-Axis Score & Regional Assign",
+      "notes": "BR-012, BR-014, BR-016, BR-033: Shares matched projects, scores Intent (Hot/Standard) x Visit-readiness (Warm/Cold), assigns by region/availability. Thresholds pending OQ-020/021.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\ntry {\n  // Placeholder classification (deterministic fallback until OQ-020/021 thresholds confirmed)\n  const intent = String(item.intent || (String(item.timeline || \"\").toLowerCase().includes(\"immediate\") ? \"Hot\" : \"Standard\"));\n  const readiness = String(item.visit_readiness_tier || (item.visit_readiness === true || String(item.visit_readiness || \"\").toLowerCase() === \"warm\" ? \"Warm\" : \"Cold\"));\n  const quadrant = `${intent.toUpperCase()}_${readiness.toUpperCase()}`;\n  const trackMap = {\n    HOT_WARM: \"Priority track\",\n    HOT_COLD: \"Sales Manager personal follow-up (no bot sequence)\",\n    STANDARD_WARM: \"Normal visit scheduling\",\n    STANDARD_COLD: \"Automated nurture sequence\"\n  };\n\n  return [{\n    json: {\n      ...item,\n      intent_tier: intent,\n      visit_readiness_tier: readiness,\n      route_quadrant: quadrant,\n      routing_track: trackMap[quadrant] || \"Automated nurture sequence\",\n      event_type: \"book_visit\",\n      crm_accountability_note: \"CRM setting outside automation scope: each salesperson sees only assigned leads; admin-only reassignment\",\n      shared_projects_sent: true\n    }\n  }];\n} catch (e) {\n  return [{ json: { ...item, route_quadrant: \"STANDARD_COLD\", error: String(e.message) } }];\n}",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        900,
+        140
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "sw_quad_3",
+      "name": "Route 4-Quadrant Matrix",
+      "parameters": {
+        "looseTypeValidation": false,
+        "mode": "rules",
+        "options": {
+          "fallbackOutput": "extra",
+          "ignoreCase": true,
+          "renameFallbackOutput": "Fallback Nurture"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "q_hw",
+                    "leftValue": "={{ $json.route_quadrant }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "HOT_WARM"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "HOT + WARM (Priority)",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "q_sw",
+                    "leftValue": "={{ $json.route_quadrant }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "STANDARD_WARM"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "STANDARD + WARM (Normal Visit)",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "q_hc",
+                    "leftValue": "={{ $json.route_quadrant }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "HOT_COLD"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "HOT + COLD (SM Personal Call)",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "q_sc",
+                    "leftValue": "={{ $json.route_quadrant }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "STANDARD_COLD"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "STANDARD + COLD (Nurture)",
+              "renameOutput": true
+            }
+          ]
+        }
+      },
+      "position": [
+        1180,
+        140
+      ],
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4
+    },
+    {
+      "id": "call_wf05_3",
+      "name": "Call WF-05 Visit Booking (Warm / Agreed)",
+      "parameters": {
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "[VI-L2SV] WF-05 Site Visit Booking, Confirmations & No-Show Loop",
+          "mode": "id",
+          "value": "w2eMWTd3rEASLCee"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {}
+        }
+      },
+      "position": [
+        1500,
+        20
+      ],
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2
+    },
+    {
+      "id": "mock_hc_3",
+      "name": "[MOCK] Sales Manager Personal Call (NO Bot Sequence)",
+      "notes": "BR-015, BR-019: Hot+Cold path uses personal Sales Manager call only; strictly NO bot sequence.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{\n  json: {\n    ...item,\n    bot_sequence_suppressed: true,\n    sales_manager_notified: true,\n    visit_agreed: Boolean(item.visit_agreed)\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1500,
+        180
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_hc_3",
+      "name": "Hot+Cold Visit Agreed?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_hc3",
+              "leftValue": "={{ $json.visit_agreed }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        1760,
+        180
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_hc_wait_3",
+      "name": "[MOCK] Await Sales Manager Personal Follow-Up",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"HOT_COLD_SALES_MANAGER_PERSONAL_FOLLOWUP_ACTIVE\", bot_sequence_suppressed: true } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        2020,
+        240
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "call_wf04_3",
+      "name": "Call WF-04 Standard+Cold Nurture",
+      "parameters": {
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "[VI-L2SV] WF-04 Standard+Cold Nurture & Revisit Scheduler",
+          "mode": "id",
+          "value": "1rIcDz65n7u6an1I"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {}
+        }
+      },
+      "position": [
+        1500,
+        360
+      ],
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Match Budget + Location + Type in CRM",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Hot+Cold Visit Agreed?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Call WF-05 Visit Booking (Warm / Agreed)",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Await Sales Manager Personal Follow-Up",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Project Match Found?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Share Projects, 2-Axis Score & Regional Assign",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Flag Manual Review + Graceful Holding Reply",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Route 4-Quadrant Matrix": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Call WF-05 Visit Booking (Warm / Agreed)",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Call WF-05 Visit Booking (Warm / Agreed)",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Sales Manager Personal Call (NO Bot Sequence)",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Call WF-04 Standard+Cold Nurture",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Call WF-04 Standard+Cold Nurture",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Webhook (Match & Route)": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Match Budget + Location + Type in CRM",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "[MOCK] Match Budget + Location + Type in CRM": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Project Match Found?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "[MOCK] Sales Manager Personal Call (NO Bot Sequence)": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Hot+Cold Visit Agreed?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "[MOCK] Share Projects, 2-Axis Score & Regional Assign": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Route 4-Quadrant Matrix",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "errorWorkflow": "NhuuQOq8IbTMBH3r"
+  },
+  "tags": [],
+  "meta": null,
+  "sanitizationNote": "Removed shared project owner PII before repository export."
+}

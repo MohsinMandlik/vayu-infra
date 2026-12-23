@@ -1,0 +1,44 @@
+# Environment and Secrets
+.env
+.env*
+!.env.example
+*.env
+*.key
+*.pem
+*.crt
+credentials/
+
+# Client Raw Source Documents & Scratch Files (Excluded from Public Repository)
+09_SOURCE_DOCUMENTS/
+Untitled-*.n8n
+
+# Local Agent Configs
+.agents/
+
+# Recordings and Media
+recordings/
+*.mp3
+*.wav
+*.ogg
+*.m4a
+
+# Node & Python
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# Logs, Backups, Temp & OS Files
+*.log
+*.tmp
+*.bak
+*.dump
+*.sql.gz
+*.zip
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Internal AI agent workspace instructions
+AGENTS.md

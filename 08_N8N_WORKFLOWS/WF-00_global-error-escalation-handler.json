@@ -1,0 +1,237 @@
+{
+  "id": "NhuuQOq8IbTMBH3r",
+  "name": "[VI-L2SV] WF-00 Global Error, Send-Fail & Escalation Handler",
+  "active": false,
+  "isArchived": false,
+  "versionId": "211cca04-f131-46f9-a0e2-4abfb0abe007",
+  "nodes": [
+    {
+      "id": "err_trig",
+      "name": "Error Trigger",
+      "parameters": {},
+      "position": [
+        100,
+        120
+      ],
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1
+    },
+    {
+      "id": "mask_err",
+      "name": "Mask PII & Build Sanitized Error Log",
+      "notes": "Removes PII before alerting; preserves correlation_id and error context.",
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map((item) => {\n  try {\n    const err = item.json || {};\n    const execution = err.execution || {};\n    const workflow = err.workflow || {};\n    return {\n      json: {\n        event: \"workflow_error\",\n        workflowId: workflow.id || \"unknown\",\n        workflowName: workflow.name || \"unknown\",\n        executionId: execution.id || \"unknown\",\n        lastNodeExecuted: execution.lastNodeExecuted || \"unknown\",\n        errorMessage: (execution.error && execution.error.message) ? String(execution.error.message).slice(0, 300) : \"Unknown error\",\n        timestamp: DateTime.now().toISO(),\n        piiRedacted: true\n      }\n    };\n  } catch (e) {\n    return { json: { event: \"workflow_error\", errorMessage: String(e.message), piiRedacted: true, timestamp: DateTime.now().toISO() } };\n  }\n});",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        340,
+        120
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_dlq",
+      "name": "[MOCK] Persist DLQ & Send Manager Alert",
+      "notes": "PHASE 1 MOCK: Replace with confirmed alert channel and audit/DLQ store in Phase 2.",
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map((item) => {\n  try {\n    return {\n      json: {\n        ...item.json,\n        mockAction: \"DLQ_LOGGED_AND_ALERT_DISPATCHED\",\n        phase: \"phase1_mock\"\n      }\n    };\n  } catch (e) {\n    return { json: { mockAction: \"DLQ_ERROR\", error: String(e.message) } };\n  }\n});",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        580,
+        120
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "sched_sla",
+      "name": "Schedule Trigger (24-48h Untouched Check)",
+      "notes": "BR-017 / OQ-031 Phase 1 baseline: scheduled check for leads untouched in CRM for 24-48h.",
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 4
+            }
+          ]
+        }
+      },
+      "position": [
+        100,
+        340
+      ],
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3
+    },
+    {
+      "id": "mock_fetch_sla",
+      "name": "[MOCK] Fetch Leads Untouched 24-48h",
+      "notes": "PHASE 1 MOCK: Replace with CRM query for leads untouched >= 24h and <= 48h.",
+      "parameters": {
+        "jsCode": "const triggerInfo = $input.first()?.json || {};\ntry {\n  // Synthetic mock sample (zero real PII)\n  const mockUntouchedLeads = [\n    {\n      lead_id: \"MOCK-LEAD-901\",\n      assigned_manager: \"MOCK_RM_EAST\",\n      hours_untouched: 26,\n      sla_window: \"24-48h\",\n      source: \"Website Enquiry Form\"\n    }\n  ];\n  const breaches = mockUntouchedLeads.filter((l) => l.hours_untouched >= 24 && l.hours_untouched <= 48);\n  return [{\n    json: {\n      checked_at: DateTime.now().toISO(),\n      trigger_ts: triggerInfo.timestamp || null,\n      sla_window_hours: \"24-48\",\n      breach_count: breaches.length,\n      breaches\n    }\n  }];\n} catch (e) {\n  return [{ json: { sla_window_hours: \"24-48\", breach_count: 0, breaches: [], error: String(e.message) } }];\n}",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        340,
+        340
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_sla",
+      "name": "Any Untouched Leads?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond_breach",
+              "leftValue": "={{ $json.breach_count }}",
+              "operator": {
+                "operation": "gt",
+                "type": "number"
+              },
+              "rightValue": 0
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        580,
+        340
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_escalate",
+      "name": "[MOCK] Send Manager Escalation Alert",
+      "notes": "PHASE 1 MOCK: Replace with CRM/Manager notification channel in Phase 2.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\ntry {\n  return [{\n    json: {\n      mockAction: \"MANAGER_ESCALATION_ALERT_SENT\",\n      sla_window_hours: item.sla_window_hours,\n      breach_count: item.breach_count,\n      lead_ids: (item.breaches || []).map((b) => b.lead_id),\n      sent_at: DateTime.now().toISO()\n    }\n  }];\n} catch (e) {\n  return [{ json: { mockAction: \"ESCALATION_ERROR\", error: String(e.message) } }];\n}",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        820,
+        280
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "no_sla",
+      "name": "No Escalations Needed",
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status_ok",
+              "name": "status",
+              "type": "string",
+              "value": "NO_UNTOUCHED_LEADS_24_48H"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "mode": "manual",
+        "options": {}
+      },
+      "position": [
+        820,
+        420
+      ],
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4
+    }
+  ],
+  "connections": {
+    "Any Untouched Leads?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Send Manager Escalation Alert",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "No Escalations Needed",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Mask PII & Build Sanitized Error Log",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Mask PII & Build Sanitized Error Log": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Persist DLQ & Send Manager Alert",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger (24-48h Untouched Check)": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Fetch Leads Untouched 24-48h",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "[MOCK] Fetch Leads Untouched 24-48h": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Any Untouched Leads?",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "tags": [],
+  "meta": null,
+  "sanitizationNote": "Removed shared project owner PII before repository export."
+}

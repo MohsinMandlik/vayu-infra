@@ -1,0 +1,796 @@
+{
+  "id": "w2eMWTd3rEASLCee",
+  "name": "[VI-L2SV] WF-05 Site Visit Booking, Confirmations & No-Show Loop",
+  "active": false,
+  "isArchived": false,
+  "versionId": "a1162be3-08d5-4769-9203-10e0ae1a3724",
+  "nodes": [
+    {
+      "id": "wh_visit",
+      "name": "Webhook (Site Visit Event)",
+      "notes": "PHASE 1 MOCK: Handles booking triggers, day-before Yes/No replies, and reschedule/attendance callbacks. Add Auth in Phase 2.",
+      "parameters": {
+        "authentication": "none",
+        "httpMethod": "POST",
+        "path": "vayu-infra-mock/site-visit-event",
+        "responseMode": "lastNode"
+      },
+      "position": [
+        100,
+        140
+      ],
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "5719d85d-9451-4a83-8e75-4e497f214177"
+    },
+    {
+      "id": "ewt_visit",
+      "name": "Execute Workflow Trigger",
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "position": [
+        100,
+        340
+      ],
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1
+    },
+    {
+      "id": "norm_visit",
+      "name": "Normalize Visit Event & Check STOP",
+      "notes": "Enforces BR-028 STOP check and normalizes event_type (book_visit | pre_visit_reply | reschedule_or_attendance).",
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map((item) => {\n  try {\n    const raw = item.json?.body ?? item.json ?? {};\n    const reply = String(raw.reply_text || raw.message || \"\").trim();\n    const optOut = Boolean(raw.opt_out_stop) || reply.toUpperCase() === \"STOP\";\n    const eventType = String(raw.event_type || \"book_visit\").trim();\n    return {\n      json: {\n        correlation_id: raw.correlation_id || `MOCK-CORR-${Date.now()}`,\n        lead_id: raw.lead_id || \"MOCK-LEAD-001\",\n        lead_name: raw.name || \"Test Prospect\",\n        phone: raw.phone || \"+910000000001\",\n        project_name: raw.matched_project || raw.project_name || \"MOCK_PROJECT\",\n        route_quadrant: raw.route_quadrant || \"HOT_WARM\",\n        event_type: eventType,\n        reply_status: String(raw.reply_status || reply || \"Yes\").trim(),\n        pre_visit_nudge_sent: Boolean(raw.pre_visit_nudge_sent),\n        send_failed: Boolean(raw.simulate_send_failed),\n        rescheduled: Boolean(raw.rescheduled),\n        attendance_event: Boolean(raw.attendance_event),\n        attended: Boolean(raw.attended),\n        no_show_count: Number(raw.no_show_count ?? 0),\n        outcome_status: String(raw.outcome_status || \"\"),\n        opt_out_stop: optOut,\n        received_at: DateTime.now().toISO()\n      }\n    };\n  } catch (e) {\n    return { json: { error: String(e.message), opt_out_stop: false, event_type: \"book_visit\" } };\n  }\n});",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        340,
+        240
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_stop_5",
+      "name": "Opted Out (STOP)?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_stop5",
+              "leftValue": "={{ $json.opt_out_stop }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        560,
+        240
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_stop_5",
+      "name": "[MOCK] Remove From All Sequences Immediately",
+      "notes": "BR-028: Immediate removal from all sequences on STOP.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"OPTED_OUT_STOP\", action: \"REMOVED_FROM_ALL_SEQUENCES\" } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        800,
+        80
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "sw_evt_5",
+      "name": "Route Visit Event Type",
+      "parameters": {
+        "looseTypeValidation": false,
+        "mode": "rules",
+        "options": {
+          "fallbackOutput": "extra",
+          "ignoreCase": true,
+          "renameFallbackOutput": "Default Book Visit"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "e_book",
+                    "leftValue": "={{ $json.event_type }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "book_visit"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Book Visit",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "e_pre",
+                    "leftValue": "={{ $json.event_type }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "pre_visit_reply"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Pre-Visit Reply",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "e_resch",
+                    "leftValue": "={{ $json.event_type }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "reschedule_or_attendance"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Reschedule or Attendance",
+              "renameOutput": true
+            }
+          ]
+        }
+      },
+      "position": [
+        800,
+        320
+      ],
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4
+    },
+    {
+      "id": "mock_book_5",
+      "name": "[MOCK] CRM Manager Pre-Visit Prep & Book Site Visit",
+      "notes": "BR-020, BR-021: CRM Manager pre-visit call, invite family, confirm slot, mention free transport arranged; send confirmation + location/brochure + reminders.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\ntry {\n  return [{\n    json: {\n      ...item,\n      visit_id: `MOCK-VISIT-${Date.now()}`,\n      crm_manager_checklist: [\"pre_visit_call\", \"invite_family\", \"confirm_slot\", \"mention_free_transport_arranged\"],\n      sent_confirmation_and_location_brochure: !item.send_failed,\n      reminders_scheduled_for: [\"lead\", \"salesperson\"],\n      send_failed: item.send_failed\n    }\n  }];\n} catch (e) {\n  return [{ json: { ...item, send_failed: true, error: String(e.message) } }];\n}",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1080,
+        120
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_fail_5",
+      "name": "Message Send Failed Immediately?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_fail5",
+              "leftValue": "={{ $json.send_failed }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        1340,
+        120
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_flag_5",
+      "name": "[MOCK] Flag Invalid Number for CRM Manager",
+      "notes": "BR-021: Immediate send failure (invalid number etc.) flagged for manual check by CRM Manager.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"SEND_FAILED_MANUAL_CHECK_CRM_MANAGER\", requires_manual_check: true } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1600,
+        40
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_sched_5",
+      "name": "[MOCK] Schedule Day-Of / Day-Before Yes/No Check",
+      "notes": "BR-022: Day-of/day-before pre-visit confirmation asks for Yes/No reply.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"VISIT_BOOKED_PRE_VISIT_CHECK_SCHEDULED\", confirmation_prompt: \"Confirm your site visit? Reply Yes/No\" } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1600,
+        200
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "sw_pre_5",
+      "name": "Route Pre-Visit Reply",
+      "parameters": {
+        "looseTypeValidation": false,
+        "mode": "rules",
+        "options": {
+          "fallbackOutput": "extra",
+          "ignoreCase": true,
+          "renameFallbackOutput": "Other Reply"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "p_yes",
+                    "leftValue": "={{ $json.reply_status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "Yes"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Yes",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "p_no",
+                    "leftValue": "={{ $json.reply_status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "No"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "No",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "p_nr",
+                    "leftValue": "={{ $json.reply_status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "No reply"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "No reply",
+              "renameOutput": true
+            }
+          ]
+        }
+      },
+      "position": [
+        1080,
+        380
+      ],
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4
+    },
+    {
+      "id": "mock_proceed_5",
+      "name": "[MOCK] Visit Proceeds As Planned",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"PRE_VISIT_CONFIRMED_PROCEEDS_AS_PLANNED\" } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1340,
+        280
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_resch_5",
+      "name": "[MOCK] Route to Reschedule Flow (1 Attempt)",
+      "notes": "BR-022, BR-023: Automated reschedule prompt (1 attempt only).",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"RESCHEDULE_PROMPT_SENT_1_ATTEMPT\", max_attempts: 1 } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1340,
+        400
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_nudge_5",
+      "name": "Follow-Up Nudge Already Sent?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_nudge5",
+              "leftValue": "={{ $json.pre_visit_nudge_sent }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        1340,
+        540
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_esc_5",
+      "name": "[MOCK] Escalate to CRM Manager (Call Before Visit)",
+      "notes": "BR-022: Still no reply after 1 follow-up nudge -> escalated to CRM Manager for a call before the visit.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"ESCALATED_TO_CRM_MANAGER_CALL_BEFORE_VISIT\" } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1600,
+        480
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_nudge_5",
+      "name": "[MOCK] Send 1 Pre-Visit Follow-Up Nudge",
+      "notes": "BR-022: No reply -> 1 follow-up nudge sent.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"PRE_VISIT_NUDGE_1_SENT\", pre_visit_nudge_sent: true } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1600,
+        620
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_att_evt_5",
+      "name": "Attendance Recorded?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_ae5",
+              "leftValue": "={{ $json.attendance_event }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        1080,
+        680
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "call_wf06",
+      "name": "Call WF-06 Post-Visit Outcome",
+      "parameters": {
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "[VI-L2SV] WF-06 Post-Visit Outcome Watcher & Closing Handoff",
+          "mode": "id",
+          "value": "gybFJKTPrbAyTAgA"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {}
+        }
+      },
+      "position": [
+        1340,
+        680
+      ],
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2
+    },
+    {
+      "id": "if_resch_5",
+      "name": "Lead Rescheduled?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_resch5",
+              "leftValue": "={{ $json.rescheduled }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        1340,
+        820
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_lt_5",
+      "name": "[MOCK] Move to Long-Term Nurture (Reschedule Unanswered)",
+      "notes": "BR-023, BR-031: No response to reschedule -> Long-term nurture list (offers, deals, events) + 3-6m soft revisit.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"MOVED_TO_LONG_TERM_NURTURE\", soft_revisit_months: \"3-6\" } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1600,
+        860
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    }
+  ],
+  "connections": {
+    "Attendance Recorded?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Call WF-06 Post-Visit Outcome",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Lead Rescheduled?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Normalize Visit Event & Check STOP",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Follow-Up Nudge Already Sent?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Escalate to CRM Manager (Call Before Visit)",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Send 1 Pre-Visit Follow-Up Nudge",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Lead Rescheduled?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] CRM Manager Pre-Visit Prep & Book Site Visit",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Move to Long-Term Nurture (Reschedule Unanswered)",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Message Send Failed Immediately?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Flag Invalid Number for CRM Manager",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Schedule Day-Of / Day-Before Yes/No Check",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Normalize Visit Event & Check STOP": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Opted Out (STOP)?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Opted Out (STOP)?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Remove From All Sequences Immediately",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Route Visit Event Type",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Route Pre-Visit Reply": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Visit Proceeds As Planned",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Route to Reschedule Flow (1 Attempt)",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Follow-Up Nudge Already Sent?",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Route to Reschedule Flow (1 Attempt)",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Route Visit Event Type": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] CRM Manager Pre-Visit Prep & Book Site Visit",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Route Pre-Visit Reply",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Attendance Recorded?",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] CRM Manager Pre-Visit Prep & Book Site Visit",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Webhook (Site Visit Event)": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Normalize Visit Event & Check STOP",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "[MOCK] CRM Manager Pre-Visit Prep & Book Site Visit": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Message Send Failed Immediately?",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "errorWorkflow": "NhuuQOq8IbTMBH3r"
+  },
+  "tags": [],
+  "meta": null,
+  "sanitizationNote": "Removed shared project owner PII before repository export."
+}

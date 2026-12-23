@@ -1,0 +1,934 @@
+{
+  "id": "1R17IHue9eDWsP3U",
+  "name": "[VI-L2SV] WF-02 Qualification Orchestrator (WhatsApp + Voice + STOP)",
+  "active": false,
+  "isArchived": false,
+  "versionId": "f506f235-7ef7-4c0e-bbd4-ef8ce270217c",
+  "nodes": [
+    {
+      "id": "wh_qual",
+      "name": "Webhook (Qualification / Call Reply)",
+      "notes": "PHASE 1 MOCK: Inbound WhatsApp text reply or Sarvam/Exotel call webhook. Add Auth in Phase 2.",
+      "parameters": {
+        "authentication": "none",
+        "httpMethod": "POST",
+        "path": "vayu-infra-mock/qualification-reply",
+        "responseMode": "lastNode"
+      },
+      "position": [
+        100,
+        140
+      ],
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "4742e447-3c63-4a98-bce2-941737662872"
+    },
+    {
+      "id": "ewt_qual",
+      "name": "Execute Workflow Trigger",
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "position": [
+        100,
+        340
+      ],
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1
+    },
+    {
+      "id": "norm_q2",
+      "name": "Normalize Reply, STOP & Preference Check",
+      "notes": "BR-004, BR-006, BR-028, BR-029: Checks STOP opt-out, missing name prompt, and Call vs Chat preference.",
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map((item) => {\n  try {\n    const raw = item.json?.body ?? item.json ?? {};\n    const msg = String(raw.reply_text || raw.message || \"\").trim();\n    const optOut = Boolean(raw.opt_out_stop) || msg.toUpperCase() === \"STOP\";\n    const pref = String(raw.preference || (msg.toLowerCase().includes(\"speak\") || msg.toLowerCase().includes(\"call\") ? \"Call\" : \"Chat\")).trim();\n    return {\n      json: {\n        ...raw,\n        correlation_id: raw.correlation_id || `MOCK-CORR-${Date.now()}`,\n        lead_id: raw.lead_id || \"MOCK-LEAD-001\",\n        name: raw.name || \"\",\n        asked_name_in_welcome: !raw.name,\n        opt_out_stop: optOut,\n        preference: pref,\n        call_answered: raw.call_answered !== undefined ? Boolean(raw.call_answered) : true,\n        call_retry_count: Number(raw.call_retry_count ?? 0),\n        nudge_count: Number(raw.nudge_count ?? 0),\n        clarify_attempts: Number(raw.clarify_attempts ?? 0),\n        outbound_sent_today: Number(raw.outbound_sent_today ?? 0),\n        reply_text: msg\n      }\n    };\n  } catch (e) {\n    return { json: { opt_out_stop: false, preference: \"Chat\", error: String(e.message) } };\n  }\n});",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        360,
+        240
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_stop_2",
+      "name": "Opted Out (STOP)?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_stop2",
+              "leftValue": "={{ $json.opt_out_stop }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        600,
+        240
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_stop_2",
+      "name": "[MOCK] Remove From All Sequences Immediately",
+      "notes": "BR-028: Immediate removal on STOP / opt-out.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"OPTED_OUT_STOP\", action: \"REMOVED_FROM_ALL_SEQUENCES\" } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        860,
+        60
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_call_2",
+      "name": "Lead Prefers Voice Call?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_call2",
+              "leftValue": "={{ $json.preference }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "Call"
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": false,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        860,
+        280
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_voice_2",
+      "name": "[MOCK] Sarvam+Exotel AI Voice Qualification",
+      "notes": "BR-006, BR-007, BRULE-QUAL-007, ADR-004, ADR-005: Mock multilingual Sarvam AI + Exotel voice call (English primary, Kannada, Hindi, Telugu, Tamil). Unanswered -> retry 2x (9am-9pm) -> fallback to WhatsApp text.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\ntry {\n  let voiceOutcome = \"ANSWERED\";\n  if (!item.call_answered) {\n    voiceOutcome = item.call_retry_count < 2 ? \"RETRY_QUEUED_9AM_9PM\" : \"FALLBACK_WHATSAPP_TEXT\";\n  }\n  const supportedLanguages = [\"English\", \"Kannada\", \"Hindi\", \"Telugu\", \"Tamil\"];\n  const primaryLanguage = \"English\";\n  const preferred = item.preferred_language || item.call_language || primaryLanguage;\n  const activeLanguage = supportedLanguages.includes(preferred) ? preferred : primaryLanguage;\n  return [{\n    json: {\n      ...item,\n      voice_provider: \"MOCK_SARVAM_AI_EXOTEL\",\n      supported_languages: supportedLanguages,\n      primary_language: primaryLanguage,\n      call_language: activeLanguage,\n      voice_outcome: voiceOutcome,\n      call_retry_count: item.call_answered ? item.call_retry_count : item.call_retry_count + 1\n    }\n  }];\n} catch (e) {\n  return [{ json: { ...item, voice_outcome: \"FALLBACK_WHATSAPP_TEXT\", error: String(e.message) } }];\n}",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1140,
+        160
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "sw_voice_2",
+      "name": "Route Voice Call Outcome",
+      "parameters": {
+        "looseTypeValidation": false,
+        "mode": "rules",
+        "options": {
+          "fallbackOutput": "extra",
+          "ignoreCase": true,
+          "renameFallbackOutput": "Fallback WA Text"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "v_ans",
+                    "leftValue": "={{ $json.voice_outcome }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "ANSWERED"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Answered",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "v_ret",
+                    "leftValue": "={{ $json.voice_outcome }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "RETRY_QUEUED_9AM_9PM"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Retry 2x (9am-9pm)",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "v_fb",
+                    "leftValue": "={{ $json.voice_outcome }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "FALLBACK_WHATSAPP_TEXT"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Fallback WA Text",
+              "renameOutput": true
+            }
+          ]
+        }
+      },
+      "position": [
+        1400,
+        160
+      ],
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4
+    },
+    {
+      "id": "mock_retry_2",
+      "name": "[MOCK] Queue Voice Retry (9am-9pm Slot, Max 2x)",
+      "notes": "BR-007: Retry 2x queued to next business-hour slots (9am-9pm).",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"VOICE_RETRY_QUEUED_9AM_9PM\", max_retries: 2, business_hours: \"09:00-21:00 IST\" } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1700,
+        40
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_fb_2",
+      "name": "[MOCK] Fallback to WhatsApp Text Qualification",
+      "notes": "BR-007: Still no pickup after 2 retries -> fallback to WhatsApp text qualification.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"FALLBACK_TO_WHATSAPP_TEXT_SENT\", channel: \"WhatsApp\" } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1700,
+        180
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_qual_2",
+      "name": "[MOCK] AI Text Qualification & Location Resolver",
+      "notes": "BR-002, BR-008, BR-009, BR-010, ADR-007: Simulates AI extraction of 6 fields + nearby-area tag lookup + 2-clarify escalation. Replace with bounded LLM node in Phase 2.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\ntry {\n  const fields = {\n    property_type: item.property_type || null,\n    location: item.location || null,\n    budget_lakhs: item.budget_lakhs !== undefined && item.budget_lakhs !== null ? Number(item.budget_lakhs) : null,\n    purpose: item.purpose || null,\n    timeline: item.timeline || null,\n    visit_readiness: item.visit_readiness !== undefined ? item.visit_readiness : null\n  };\n  const values = Object.values(fields);\n  const presentCount = values.filter((v) => v !== null && v !== \"\").length;\n  const outOfScopeOrConfused = Boolean(item.out_of_scope) || item.clarify_attempts >= 2;\n  const budgetAndLocCaptured = Boolean(fields.budget_lakhs && fields.location);\n\n  let completeness = \"FULL\";\n  if (outOfScopeOrConfused) {\n    completeness = \"AI_CONFUSION_OUT_OF_SCOPE\";\n  } else if (presentCount === 0) {\n    completeness = \"NONE\";\n  } else if (presentCount < 6) {\n    completeness = \"PARTIAL\";\n  }\n\n  return [{\n    json: {\n      ...item,\n      ...fields,\n      budget_and_location_captured: budgetAndLocCaptured,\n      completeness_state: completeness,\n      location_capture_mode: \"broad_zone_quick_reply_then_nearby_tags\"\n    }\n  }];\n} catch (e) {\n  return [{ json: { ...item, completeness_state: \"AI_CONFUSION_OUT_OF_SCOPE\", error: String(e.message) } }];\n}",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1400,
+        400
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "sw_comp_2",
+      "name": "Evaluate Qualification Completeness",
+      "parameters": {
+        "looseTypeValidation": false,
+        "mode": "rules",
+        "options": {
+          "fallbackOutput": "extra",
+          "ignoreCase": true,
+          "renameFallbackOutput": "Default Partial"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "q_ai",
+                    "leftValue": "={{ $json.completeness_state }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "AI_CONFUSION_OUT_OF_SCOPE"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Outside AI Scope / 2 Clarify Attempts",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "q_none",
+                    "leftValue": "={{ $json.completeness_state }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "NONE"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "None (No Response)",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "q_part",
+                    "leftValue": "={{ $json.completeness_state }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "PARTIAL"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Partial Response",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "q_full",
+                    "leftValue": "={{ $json.completeness_state }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "FULL"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Full Response",
+              "renameOutput": true
+            }
+          ]
+        }
+      },
+      "position": [
+        1680,
+        400
+      ],
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4
+    },
+    {
+      "id": "mock_xfer_2",
+      "name": "[MOCK] Attempt Live Transfer to Support Person",
+      "notes": "BR-011: Attempt live transfer to dedicated support person.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, transfer_answered: Boolean(item.transfer_answered), transfer_target: \"MOCK_DEDICATED_SUPPORT\" } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1980,
+        180
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_xfer_2",
+      "name": "Live Transfer Answered?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_xf2",
+              "leftValue": "={{ $json.transfer_answered }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        2240,
+        180
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_human_2",
+      "name": "[MOCK] Human Takes Over Conversation",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"LIVE_TRANSFER_HUMAN_TOOK_OVER\" } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        2500,
+        100
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_cb_2",
+      "name": "[MOCK] Holding Reply + Urgent CRM Callback Task",
+      "notes": "BR-011: Graceful holding reply + urgent CRM callback task created (target response time set).",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{\n  json: {\n    ...item,\n    status: \"URGENT_CRM_CALLBACK_TASK_CREATED\",\n    holding_reply: \"I'm connecting you with our dedicated team who will call you back shortly.\",\n    urgent_callback_task: true\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        2500,
+        240
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_nudge_2",
+      "name": "Nudge Count < 2?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_nu2",
+              "leftValue": "={{ $json.nudge_count }}",
+              "operator": {
+                "operation": "lt",
+                "type": "number"
+              },
+              "rightValue": 2
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        1980,
+        380
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_nudge_2",
+      "name": "[MOCK] Send Gentle Nudge (1/Day Max)",
+      "notes": "BR-009, BR-029: 2 gentle nudges spaced out at 1/day max.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst capBlocked = (item.outbound_sent_today || 0) >= 1;\nreturn [{\n  json: {\n    ...item,\n    status: capBlocked ? \"NUDGE_DEFERRED_DAILY_CAP_1_PER_DAY\" : \"GENTLE_NUDGE_SENT\",\n    nudge_count: capBlocked ? item.nudge_count : item.nudge_count + 1,\n    max_nudges: 2\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        2240,
+        320
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_unqual_2",
+      "name": "[MOCK] Unqualified Nurture List (Generic Only)",
+      "notes": "BR-009: Generic updates only, no personalization possible.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"UNQUALIFIED_NURTURE_LIST\", personalization_allowed: false } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        2240,
+        460
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_bl_2",
+      "name": "Budget + Location Both Captured?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_bl2",
+              "leftValue": "={{ $json.budget_and_location_captured }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        1980,
+        580
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_best_2",
+      "name": "[MOCK] Tag Best-Effort Match & Save CRM",
+      "notes": "BR-009: Partial response with budget+location captured -> tag as best-effort match and proceed.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, best_effort_match: true, answers_saved_to_crm: true } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        2240,
+        560
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_reask_2",
+      "name": "[MOCK] Re-Ask Missing Fields",
+      "notes": "BR-009: Budget or location missing -> re-ask missing fields.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"REASK_MISSING_BUDGET_OR_LOCATION\" } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        2240,
+        700
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_full_2",
+      "name": "[MOCK] Save Full Qualification Answers to CRM",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, best_effort_match: false, answers_saved_to_crm: true } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1980,
+        760
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "call_wf03_2",
+      "name": "Call WF-03 Match, Score & Route",
+      "parameters": {
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "[VI-L2SV] WF-03 Project Matching, 2-Axis Scoring & Routing",
+          "mode": "id",
+          "value": "1UUbMdyAQfpIpJ9A"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {}
+        }
+      },
+      "position": [
+        2520,
+        640
+      ],
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2
+    }
+  ],
+  "connections": {
+    "Budget + Location Both Captured?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Tag Best-Effort Match & Save CRM",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Re-Ask Missing Fields",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Evaluate Qualification Completeness": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Attempt Live Transfer to Support Person",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Nudge Count < 2?",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Budget + Location Both Captured?",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Save Full Qualification Answers to CRM",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Re-Ask Missing Fields",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Normalize Reply, STOP & Preference Check",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Lead Prefers Voice Call?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Sarvam+Exotel AI Voice Qualification",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] AI Text Qualification & Location Resolver",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Live Transfer Answered?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Human Takes Over Conversation",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Holding Reply + Urgent CRM Callback Task",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Normalize Reply, STOP & Preference Check": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Opted Out (STOP)?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Nudge Count < 2?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Send Gentle Nudge (1/Day Max)",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Unqualified Nurture List (Generic Only)",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Opted Out (STOP)?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Remove From All Sequences Immediately",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Lead Prefers Voice Call?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Route Voice Call Outcome": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] AI Text Qualification & Location Resolver",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Queue Voice Retry (9am-9pm Slot, Max 2x)",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Fallback to WhatsApp Text Qualification",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Fallback to WhatsApp Text Qualification",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Webhook (Qualification / Call Reply)": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Normalize Reply, STOP & Preference Check",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "[MOCK] AI Text Qualification & Location Resolver": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Evaluate Qualification Completeness",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "[MOCK] Attempt Live Transfer to Support Person": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Live Transfer Answered?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "[MOCK] Sarvam+Exotel AI Voice Qualification": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Route Voice Call Outcome",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "[MOCK] Save Full Qualification Answers to CRM": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Call WF-03 Match, Score & Route",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "[MOCK] Tag Best-Effort Match & Save CRM": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Call WF-03 Match, Score & Route",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "errorWorkflow": "NhuuQOq8IbTMBH3r"
+  },
+  "tags": [],
+  "meta": null,
+  "sanitizationNote": "Removed shared project owner PII before repository export."
+}

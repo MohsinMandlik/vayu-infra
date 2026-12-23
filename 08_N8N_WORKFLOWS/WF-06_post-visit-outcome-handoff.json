@@ -1,0 +1,495 @@
+{
+  "id": "gybFJKTPrbAyTAgA",
+  "name": "[VI-L2SV] WF-06 Post-Visit Outcome Watcher & Closing Handoff",
+  "active": false,
+  "isArchived": false,
+  "versionId": "80a147c0-b8f8-4934-8aa6-ca5ac50141a4",
+  "nodes": [
+    {
+      "id": "wh_post",
+      "name": "Webhook (Post-Visit CRM Event)",
+      "notes": "PHASE 1 MOCK: Simulates CRM field watch event on Outcome status (BR-024). Add Credential Auth in Phase 2.",
+      "parameters": {
+        "authentication": "none",
+        "httpMethod": "POST",
+        "path": "vayu-infra-mock/post-visit-outcome",
+        "responseMode": "lastNode"
+      },
+      "position": [
+        100,
+        140
+      ],
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "ba359316-c57c-4038-b3b9-f82b4219a5fd"
+    },
+    {
+      "id": "ewt_post",
+      "name": "Execute Workflow Trigger",
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "position": [
+        100,
+        320
+      ],
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1
+    },
+    {
+      "id": "norm_post",
+      "name": "Normalize & Check STOP / Attendance",
+      "notes": "Enforces BR-028 STOP opt-out and normalizes attended / no_show_count / outcome_status.",
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map((item) => {\n  try {\n    const raw = item.json?.body ?? item.json ?? {};\n    const msgText = String(raw.message || raw.reply_text || \"\").trim().toUpperCase();\n    const optOut = Boolean(raw.opt_out_stop) || msgText === \"STOP\";\n    const attended = Boolean(raw.attended);\n    const noShowCount = Number(raw.no_show_count ?? (attended ? 0 : 1));\n    const outcome = String(raw.outcome_status || \"\").trim();\n    return {\n      json: {\n        correlation_id: raw.correlation_id || `MOCK-CORR-${Date.now()}`,\n        lead_id: raw.lead_id || \"MOCK-LEAD-001\",\n        visit_id: raw.visit_id || \"MOCK-VISIT-001\",\n        opt_out_stop: optOut,\n        attended,\n        no_show_count: noShowCount,\n        outcome_status: outcome,\n        normalized_at: DateTime.now().toISO()\n      }\n    };\n  } catch (e) {\n    return { json: { error: String(e.message), opt_out_stop: false, attended: false, no_show_count: 1, outcome_status: \"\" } };\n  }\n});",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        340,
+        220
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_stop_6",
+      "name": "Opted Out (STOP)?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_stop6",
+              "leftValue": "={{ $json.opt_out_stop }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        560,
+        220
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_stop_6",
+      "name": "[MOCK] Remove From All Sequences Immediately",
+      "notes": "BR-028: Immediate removal from all active sequences upon STOP/opt-out.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\ntry {\n  return [{ json: { ...item, status: \"OPTED_OUT_STOP\", action: \"REMOVED_FROM_ALL_SEQUENCES\", scope_end: true } }];\n} catch (e) {\n  return [{ json: { status: \"STOP_ERROR\", error: String(e.message) } }];\n}",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        800,
+        80
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_att_6",
+      "name": "Attended Site Visit?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_att6",
+              "leftValue": "={{ $json.attended }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        800,
+        320
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "sw_outcome_6",
+      "name": "Route Outcome Status",
+      "parameters": {
+        "looseTypeValidation": false,
+        "mode": "rules",
+        "options": {
+          "fallbackOutput": "extra",
+          "ignoreCase": true,
+          "renameFallbackOutput": "Unknown Outcome"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c_yes",
+                    "leftValue": "={{ $json.outcome_status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "Yes"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Yes (Interested)",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c_maybe",
+                    "leftValue": "={{ $json.outcome_status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "Maybe"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "Maybe (Considering)",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c_no",
+                    "leftValue": "={{ $json.outcome_status }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "No"
+                  }
+                ],
+                "options": {
+                  "version": 4,
+                  "leftValue": "",
+                  "caseSensitive": false,
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "No (Not Interested)",
+              "renameOutput": true
+            }
+          ]
+        }
+      },
+      "position": [
+        1060,
+        220
+      ],
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4
+    },
+    {
+      "id": "if_noshow_6",
+      "name": "First No-Show?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_ns1",
+              "leftValue": "={{ $json.no_show_count }}",
+              "operator": {
+                "operation": "lte",
+                "type": "number"
+              },
+              "rightValue": 1
+            }
+          ],
+          "options": {
+            "version": 4,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        1060,
+        480
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_yes_6",
+      "name": "[MOCK] Send Welcome Kit (Brochure Only) & Hand to SM Closing",
+      "notes": "BR-026, BR-030, BR-032: brochure-level published info only; pricing/discounts stay with Sales Manager; automation stops at handoff.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\ntry {\n  return [{\n    json: {\n      ...item,\n      status: \"INTERESTED_HANDOFF_TO_SALES_MANAGER\",\n      mockMessage: \"Welcome! Sharing standard brochure-level project welcome kit.\",\n      pricing_customization_excluded: true,\n      automation_scope_ended: true\n    }\n  }];\n} catch (e) {\n  return [{ json: { status: \"OUTCOME_YES_ERROR\", error: String(e.message) } }];\n}",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1340,
+        60
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_maybe_6",
+      "name": "[MOCK] Create CRM Manager 3-5d Task (NO Auto Msg)",
+      "notes": "BR-025: Personal follow-up task in 3-5 days for CRM Manager; strictly NOT an automated message to the lead.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\ntry {\n  return [{\n    json: {\n      ...item,\n      status: \"MAYBE_CRM_MANAGER_TASK_CREATED\",\n      task_due_days: \"3-5\",\n      automated_lead_message_sent: false,\n      note: \"CRM Manager updates status after personal follow-up\"\n    }\n  }];\n} catch (e) {\n  return [{ json: { status: \"OUTCOME_MAYBE_ERROR\", error: String(e.message) } }];\n}",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1340,
+        200
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_no_6",
+      "name": "[MOCK] Mark Not Interested & Move to Nurture (3-6m)",
+      "notes": "BR-027, BR-031: Marked Not interested, moved to long-term nurture list with 3-6 month soft revisit.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\ntry {\n  return [{\n    json: {\n      ...item,\n      status: \"NOT_INTERESTED_LONG_TERM_NURTURE\",\n      nurture_list: \"long_term_offers_deals_events\",\n      soft_revisit_months: \"3-6\"\n    }\n  }];\n} catch (e) {\n  return [{ json: { status: \"OUTCOME_NO_ERROR\", error: String(e.message) } }];\n}",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1340,
+        340
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_unk_6",
+      "name": "Flag Invalid Outcome Status",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"INVALID_OUTCOME_STATUS\", requires_rm_review: true } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1340,
+        460
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_ns1_6",
+      "name": "[MOCK] Send Automated Reschedule Prompt (1 Attempt)",
+      "notes": "BR-023: First no-show receives 1 automated reschedule attempt only.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\ntry {\n  return [{\n    json: {\n      ...item,\n      status: \"NO_SHOW_RESCHEDULE_PROMPT_SENT\",\n      max_attempts: 1,\n      next_if_no_response: \"long_term_nurture\"\n    }\n  }];\n} catch (e) {\n  return [{ json: { status: \"NOSHOW_1_ERROR\", error: String(e.message) } }];\n}",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1340,
+        580
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_ns2_6",
+      "name": "[MOCK] Hand to Sales Manager (Repeat No-Show)",
+      "notes": "BR-023: Repeat no-show handed to Sales Manager for human judgment.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\ntry {\n  return [{\n    json: {\n      ...item,\n      status: \"REPEAT_NO_SHOW_HANDED_TO_SALES_MANAGER\",\n      human_judgment_required: true\n    }\n  }];\n} catch (e) {\n  return [{ json: { status: \"NOSHOW_REPEAT_ERROR\", error: String(e.message) } }];\n}",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1340,
+        700
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    }
+  ],
+  "connections": {
+    "Attended Site Visit?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Route Outcome Status",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "First No-Show?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Normalize & Check STOP / Attendance",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "First No-Show?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Send Automated Reschedule Prompt (1 Attempt)",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Hand to Sales Manager (Repeat No-Show)",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Normalize & Check STOP / Attendance": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Opted Out (STOP)?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Opted Out (STOP)?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Remove From All Sequences Immediately",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Attended Site Visit?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Route Outcome Status": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Send Welcome Kit (Brochure Only) & Hand to SM Closing",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Create CRM Manager 3-5d Task (NO Auto Msg)",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Mark Not Interested & Move to Nurture (3-6m)",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Flag Invalid Outcome Status",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Webhook (Post-Visit CRM Event)": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Normalize & Check STOP / Attendance",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "errorWorkflow": "NhuuQOq8IbTMBH3r"
+  },
+  "tags": [],
+  "meta": null,
+  "sanitizationNote": "Removed shared project owner PII before repository export."
+}

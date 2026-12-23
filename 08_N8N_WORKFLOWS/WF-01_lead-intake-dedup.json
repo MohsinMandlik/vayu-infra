@@ -1,0 +1,400 @@
+{
+  "id": "bQo55uWNlxM0N19j",
+  "name": "[VI-L2SV] WF-01 Lead Intake, Normalization & Phone Dedup",
+  "active": false,
+  "isArchived": false,
+  "versionId": "a0d7d9c4-f767-41a6-b885-a3c759bacf2f",
+  "nodes": [
+    {
+      "id": "wh_intake",
+      "name": "Webhook (Inbound Lead)",
+      "notes": "PHASE 1 MOCK: Accepts synthetic leads from Walk-in/Referral, Meta Ads, Portals, Direct WhatsApp, Website Form. Add Credential Auth in Phase 2.",
+      "parameters": {
+        "authentication": "none",
+        "httpMethod": "POST",
+        "path": "vayu-infra-mock/lead-intake",
+        "responseMode": "lastNode"
+      },
+      "position": [
+        100,
+        220
+      ],
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "993a80c4-e481-4772-8fda-6635c7600167"
+    },
+    {
+      "id": "norm_1",
+      "name": "Validate & Normalize Lead Payload",
+      "notes": "BR-001, BR-003, BR-028, BR-034: Validates 5 allowed sources, normalizes phone, flags TRAI/DND consent verification status, checks STOP.",
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst ALLOWED_SOURCES = [\n  \"Walk-in / Referral\",\n  \"Facebook / Instagram Ads\",\n  \"Property Portals\",\n  \"Direct WhatsApp Inbound\",\n  \"Website Enquiry Form\"\n];\nreturn items.map((item) => {\n  try {\n    const raw = item.json?.body ?? item.json ?? {};\n    const phone = String(raw.phone || \"\").replace(/[^+\\d]/g, \"\");\n    const source = ALLOWED_SOURCES.includes(raw.source) ? raw.source : \"Website Enquiry Form\";\n    const msg = String(raw.message || raw.reply_text || \"\").trim();\n    const optOut = Boolean(raw.opt_out_stop) || msg.toUpperCase() === \"STOP\";\n    const ts = DateTime.now().toISO();\n    return {\n      json: {\n        ...raw,\n        correlation_id: raw.correlation_id || `MOCK-CORR-${Date.now()}`,\n        idempotency_key: `${source}:${phone}:${raw.external_event_id || \"mock\"}`,\n        received_at: ts,\n        name: String(raw.name || \"\").trim(),\n        phone,\n        source,\n        campaign_ad: String(raw.campaign_ad || \"\").trim(),\n        trai_dnd_consent_verified: Boolean(raw.trai_dnd_consent_verified),\n        opt_out_stop: optOut,\n        has_initial_preference: Boolean(raw.preference)\n      }\n    };\n  } catch (e) {\n    return { json: { error: String(e.message), opt_out_stop: false, has_initial_preference: false } };\n  }\n});",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        340,
+        220
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_stop_1",
+      "name": "Opted Out (STOP)?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_stop1",
+              "leftValue": "={{ $json.opt_out_stop }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        580,
+        220
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_stop_1",
+      "name": "[MOCK] Remove From All Sequences Immediately",
+      "notes": "BR-028: Immediate removal on STOP.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"OPTED_OUT_STOP\", action: \"REMOVED_FROM_ALL_SEQUENCES\" } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        840,
+        60
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_dedup_1",
+      "name": "[MOCK] Phone Deduplication Lookup in CRM",
+      "notes": "BR-003: Checks if phone number already exists in CRM. Replace with live CRM lookup in Phase 2.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst MOCK_EXISTING_PHONES = [\"+910000000099\"];\nconst exists = Boolean(item.simulate_existing_lead) || MOCK_EXISTING_PHONES.includes(item.phone);\nreturn [{\n  json: {\n    ...item,\n    phone_exists_in_crm: exists,\n    existing_lead_id: exists ? \"MOCK-CRM-EXISTING-99\" : null\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        840,
+        260
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_dup_1",
+      "name": "Phone Already in CRM?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_dup1",
+              "leftValue": "={{ $json.phone_exists_in_crm }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        1080,
+        260
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "mock_merge_1",
+      "name": "[MOCK] Merge Into Existing Lead & Update CRM",
+      "notes": "BR-003: Merge into existing lead, update CRM.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{\n  json: {\n    ...item,\n    lead_id: item.existing_lead_id || \"MOCK-CRM-EXISTING-99\",\n    crm_action: \"MERGED_INTO_EXISTING_LEAD\"\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1340,
+        160
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_new_1",
+      "name": "[MOCK] Create New Lead in CRM",
+      "notes": "BR-003: New lead created in CRM with fields Name, Phone, Source, Campaign/Ad.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{\n  json: {\n    ...item,\n    lead_id: `MOCK-CRM-NEW-${Date.now()}`,\n    crm_action: \"CREATED_NEW_LEAD\",\n    crm_fields: {\n      Name: item.name,\n      Phone: item.phone,\n      Source: item.source,\n      Campaign_Ad: item.campaign_ad\n    }\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1340,
+        360
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "mock_welcome_1",
+      "name": "[MOCK] Send Instant WhatsApp Welcome + Opener",
+      "notes": "BR-004, BR-005, OQ-033 Phase 1 baseline: Sent immediately regardless of time of day with verbatim plot/apartment opener and chat vs call offer.",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst askName = !item.name;\nconst opener = \"Welcome! Are you looking for a plot or an apartment?\";\nconst promptName = askName ? \" May I also know your good name?\" : \"\";\nreturn [{\n  json: {\n    ...item,\n    welcome_sent_at: DateTime.now().toISO(),\n    sent_regardless_of_time_of_day: true,\n    welcome_message: `${opener}${promptName}`,\n    offered_preferences: [\"continue in chat\", \"speak with us\"],\n    asked_for_missing_name: askName\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        1600,
+        260
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "id": "if_pref_1",
+      "name": "Initial Preference Already Provided?",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c_pref1",
+              "leftValue": "={{ $json.has_initial_preference }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          }
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "position": [
+        1860,
+        260
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3
+    },
+    {
+      "id": "call_wf02_1",
+      "name": "Call WF-02 Qualification Orchestrator",
+      "parameters": {
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "[VI-L2SV] WF-02 Qualification Orchestrator (WhatsApp + Voice + STOP)",
+          "mode": "id",
+          "value": "1R17IHue9eDWsP3U"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {}
+        }
+      },
+      "position": [
+        2140,
+        160
+      ],
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2
+    },
+    {
+      "id": "mock_await_1",
+      "name": "[MOCK] Await Inbound Preference Reply (WF-02)",
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { ...item, status: \"WELCOME_SENT_AWAITING_PREFERENCE_REPLY\" } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      },
+      "position": [
+        2140,
+        360
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    }
+  ],
+  "connections": {
+    "Initial Preference Already Provided?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Call WF-02 Qualification Orchestrator",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Await Inbound Preference Reply (WF-02)",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Opted Out (STOP)?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Remove From All Sequences Immediately",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Phone Deduplication Lookup in CRM",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Phone Already in CRM?": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Merge Into Existing Lead & Update CRM",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Create New Lead in CRM",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Validate & Normalize Lead Payload": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Opted Out (STOP)?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Webhook (Inbound Lead)": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Validate & Normalize Lead Payload",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "[MOCK] Create New Lead in CRM": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Send Instant WhatsApp Welcome + Opener",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "[MOCK] Merge Into Existing Lead & Update CRM": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "[MOCK] Send Instant WhatsApp Welcome + Opener",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "[MOCK] Phone Deduplication Lookup in CRM": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Phone Already in CRM?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "[MOCK] Send Instant WhatsApp Welcome + Opener": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Initial Preference Already Provided?",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "errorWorkflow": "NhuuQOq8IbTMBH3r",
+    "binaryMode": "separate"
+  },
+  "tags": [],
+  "meta": null,
+  "sanitizationNote": "Removed shared project owner PII before repository export."
+}

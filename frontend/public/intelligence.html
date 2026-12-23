@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Performance Intelligence — Vayu Infra AI Voice Platform</title>
+  <link rel="stylesheet" href="/css/intelligence.css" />
+</head>
+<body>
+  <div class="pi-shell">
+    <!-- Sidebar -->
+    <aside class="pi-sidebar">
+      <div class="pi-brand">
+        <div class="pi-brand-mark">VI</div>
+        <div>
+          <div class="pi-brand-name">Vayu Infra</div>
+          <div class="pi-brand-sub">VOICE INTELLIGENCE</div>
+        </div>
+      </div>
+
+      <nav class="pi-nav" aria-label="Primary navigation">
+        <div class="pi-nav-group">
+          <div class="pi-nav-group-label">Analytics</div>
+          <a class="pi-nav-link active" href="#overview"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Overview</span></a>
+          <a class="pi-nav-link" href="#calls"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Call Analytics</span></a>
+          <a class="pi-nav-link" href="#funnel"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg><span>Conversion Funnel</span></a>
+          <a class="pi-nav-link" href="#campaigns"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg><span>Campaigns</span></a>
+          <a class="pi-nav-link" href="#business-funnel"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg><span>Business Funnel</span></a>
+        </div>
+
+        <div class="pi-nav-group">
+          <div class="pi-nav-group-label">AI Quality &amp; Operations</div>
+          <a class="pi-nav-link" href="#evaluations"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Conversation Quality</span></a>
+          <a class="pi-nav-link" href="#rca"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Root Cause Analysis</span></a>
+          <a class="pi-nav-link" href="#testing"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Agent Testing</span></a>
+          <a class="pi-nav-link" href="#reports"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><span>Reports</span></a>
+        </div>
+
+        <div class="pi-nav-group">
+          <div class="pi-nav-group-label">Voice Lab</div>
+          <a class="pi-nav-link" href="#prompts"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg><span>Prompt Versions</span></a>
+          <a class="pi-nav-link" href="/browser-voice.html"><svg class="pi-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg><span>Browser Voice</span></a>
+        </div>
+      </nav>
+
+      <div class="pi-sidebar-footer">
+        <div class="pi-meta-row"><span>Data Source</span><strong>PostgreSQL</strong></div>
+        <div class="pi-meta-row"><span>Timezone</span><strong>UTC</strong></div>
+        <div class="pi-meta-row"><span>Cost Mode</span><strong>Local / \$0</strong></div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="pi-main">
+      <div class="pi-main-inner">
+      <header class="pi-header">
+        <div>
+          <div class="pi-title-row">
+            <h1>AI Voice Agent Performance Intelligence</h1>
+            <span class="mode-badge mode-sim" id="modeBadge">SIMULATION</span>
+          </div>
+          <p class="pi-subtitle">PostgreSQL-backed analytics for voice agent operations, quality, and conversions.</p>
+        </div>
+        <div class="pi-header-meta">
+          <span id="lastUpdated">Loading...</span>
+          <button class="pi-btn pi-btn-primary" id="refreshBtn" type="button">↻ Refresh</button>
+        </div>
+      </header>
+
+      <!-- Filter Bar -->
+      <section class="pi-filters" aria-label="Dashboard filters">
+        <div class="pi-filter-group">
+          <label for="modeFilter">Execution Mode</label>
+          <select id="modeFilter">
+            <option value="SIMULATION" selected>Simulation (Default)</option>
+            <option value="LIVE">Live Only</option>
+            <option value="ALL">All (Combined)</option>
+          </select>
+        </div>
+
+        <div class="pi-filter-group">
+          <label for="campaignFilter">Campaign</label>
+          <select id="campaignFilter">
+            <option value="">All Campaigns</option>
+          </select>
+        </div>
+
+        <div class="pi-filter-group">
+          <label for="presetFilter">Date Range (UTC)</label>
+          <select id="presetFilter">
+            <option value="today">Today</option>
+            <option value="7d">Last 7 Days</option>
+            <option value="30d" selected>Last 30 Days</option>
+            <option value="all">All Time</option>
+            <option value="custom">Custom Range</option>
+          </select>
+        </div>
+
+        <div class="pi-filter-group pi-custom-dates hidden" id="customDatesWrap">
+          <label for="fromDate">From</label>
+          <input type="date" id="fromDate" />
+        </div>
+
+        <div class="pi-filter-group pi-custom-dates hidden" id="toDateWrap">
+          <label for="toDate">To</label>
+          <input type="date" id="toDate" />
+        </div>
+
+        <div class="pi-filter-actions">
+          <button class="pi-btn" id="applyBtn" type="button">Apply Filters</button>
+          <button class="pi-btn pi-btn-ghost" id="resetBtn" type="button">Reset</button>
+        </div>
+      </section>
+
+      <!-- Mixed-Mode Warning -->
+      <div class="pi-banner pi-banner-warn hidden" id="allModeWarning">
+        <strong>Combined Execution Modes:</strong> You are viewing <code>SIMULATION</code> and <code>LIVE</code> records combined. Switch back to <code>Simulation</code> or <code>Live Only</code> for isolated reporting.
+      </div>
+
+      <!-- Status States -->
+      <div class="pi-state hidden" id="errorBanner" role="alert"></div>
+      <div class="pi-state pi-loading hidden" id="loadingBanner">Querying PostgreSQL analytics...</div>
+
+      <!-- 1. Overview KPIs -->
+      <section class="pi-section" id="overview">
+        <div class="pi-section-head">
+          <h2>Overview</h2>
+          <span class="pi-section-note">Live PostgreSQL metrics — hover any ⓘ icon for exact SQL formula</span>
+        </div>
+        <div class="pi-kpi-grid" id="kpiGrid"></div>
+
+        <!-- Voice Performance Summary (honest empty state: per-stage latencies live per BROWSER_LIVE session) -->
+        <div class="pi-perf-strip" aria-label="Voice Performance Summary">
+          <div class="pi-perf-card">
+            <div class="pi-perf-label">STT Latency <span class="kpi-info" title="Speech-to-Text duration measured per BROWSER_LIVE turn in Browser Voice.">ⓘ</span></div>
+            <div class="pi-perf-value muted">—</div>
+            <div class="pi-perf-sub">Per-session in Browser Voice</div>
+          </div>
+          <div class="pi-perf-card">
+            <div class="pi-perf-label">LLM Latency <span class="kpi-info" title="Sarvam LLM response duration measured per BROWSER_LIVE turn in Browser Voice.">ⓘ</span></div>
+            <div class="pi-perf-value muted">—</div>
+            <div class="pi-perf-sub">Per-session in Browser Voice</div>
+          </div>
+          <div class="pi-perf-card">
+            <div class="pi-perf-label">TTS Latency <span class="kpi-info" title="Text-to-Speech synthesis duration measured per BROWSER_LIVE turn in Browser Voice.">ⓘ</span></div>
+            <div class="pi-perf-value muted">—</div>
+            <div class="pi-perf-sub">Per-session in Browser Voice</div>
+          </div>
+          <div class="pi-perf-card">
+            <div class="pi-perf-label">Backend Total <span class="kpi-info" title="Backend turn latency (excludes browser upload & playback prep). View per turn in Browser Voice Session Details.">ⓘ</span></div>
+            <div class="pi-perf-value muted">—</div>
+            <div class="pi-perf-sub"><a href="/browser-voice.html" style="color:var(--primary);text-decoration:none;font-weight:600;">View in Browser Voice →</a></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Call Analytics -->
+      <section class="pi-section" id="calls">
+        <div class="pi-section-head">
+          <h2>Call Analytics</h2>
+          <span class="pi-section-note" id="callsSummaryNote">Daily UTC call volume, outcomes, latency &amp; failure taxonomy</span>
+        </div>
+        <div class="pi-analytics-stack">
+          <div class="pi-grid-2">
+            <div class="pi-card pi-analytics-card">
+              <div class="pi-card-head">
+                <h3>Daily Call Volume (Connected vs. Failed)</h3>
+                <div class="pi-legend">
+                  <span><i class="dot dot-blue"></i>Connected</span>
+                  <span><i class="dot dot-red"></i>Failed</span>
+                  <span><i class="dot dot-slate"></i>Other</span>
+                </div>
+              </div>
+              <div class="pi-chart-box" id="dailyVolumeChart"></div>
+            </div>
+
+            <div class="pi-card pi-analytics-card">
+              <div class="pi-card-head">
+                <h3>Average Response Latency Trend (ms)</h3>
+                <span class="pi-chip">UTC Daily Avg</span>
+              </div>
+              <div class="pi-chart-box" id="latencyTrendChart"></div>
+            </div>
+          </div>
+
+          <div class="pi-grid-2">
+            <div class="pi-card pi-analytics-card">
+              <div class="pi-card-head">
+                <h3>Call Status Distribution</h3>
+                <span class="pi-chip">calls.status</span>
+              </div>
+              <div id="statusDistBox"></div>
+            </div>
+
+            <div class="pi-card pi-analytics-card">
+              <div class="pi-card-head">
+                <h3>Failure Categorisation</h3>
+                <span class="pi-chip">9 Categories</span>
+              </div>
+              <div id="failureDistBox"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Lead Conversion Funnel -->
+      <section class="pi-section" id="funnel">
+        <div class="pi-section-head">
+          <h2>Conversion Funnel</h2>
+          <span class="pi-section-note">Consistent cohort based on filtered <code>leads</code> population</span>
+        </div>
+        <div class="pi-card pi-analytics-card">
+          <div class="pi-card-head">
+            <h3>Sequential Voice Qualification Stages</h3>
+            <span class="pi-chip">Filtered Cohort</span>
+          </div>
+          <div id="funnelBox"></div>
+        </div>
+      </section>
+
+      <!-- 4. Campaign Analytics -->
+      <section class="pi-section" id="campaigns">
+        <div class="pi-section-head">
+          <h2>Campaign Analytics</h2>
+          <span class="pi-section-note">Performance &amp; failure breakdown grouped by <code>campaigns.id</code></span>
+        </div>
+        <div class="pi-card pi-table-card pi-analytics-table-card">
+          <div class="pi-card-head">
+            <h3>Campaign Performance Comparison</h3>
+            <span class="pi-chip">Live SQL Aggregation</span>
+          </div>
+          <div class="pi-table-wrap">
+            <table class="pi-table">
+              <thead>
+                <tr>
+                  <th>Campaign</th>
+                  <th>Mode</th>
+                  <th>Source / Project</th>
+                  <th class="num">Leads</th>
+                  <th class="num">Calls</th>
+                  <th class="num">Conn. Rate</th>
+                  <th class="num">Comp. Rate</th>
+                  <th class="num">Qual. Rate</th>
+                  <th class="num">Visit Rate</th>
+                  <th class="num">Fail Rate</th>
+                  <th class="num">Avg Dur.</th>
+                  <th class="num">Avg Latency</th>
+                  <th>Failures</th>
+                </tr>
+              </thead>
+              <tbody id="campaignTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <!-- 5. Conversation Intelligence (Phase 4) -->
+      <section class="pi-section" id="evaluations">
+        <div class="pi-section-head">
+          <div>
+            <h2>Conversation Quality</h2>
+            <span class="pi-section-note">10-criteria evidence-grounded evaluation. Every quote matches exact transcript content.</span>
+          </div>
+          <button class="pi-btn pi-btn-primary" id="runPendingEvalsBtn" type="button">▶ Evaluate Pending Calls</button>
+        </div>
+
+        <div class="pi-analytics-stack">
+          <div class="pi-card pi-table-card pi-analytics-table-card">
+            <div class="pi-card-head">
+              <h3>Evaluation Records</h3>
+              <span class="pi-chip">10 Criteria</span>
+            </div>
+            <div class="pi-table-wrap">
+              <table class="pi-table">
+                <thead>
+                  <tr>
+                    <th>Call / Lead</th>
+                    <th>Campaign</th>
+                    <th>Lang</th>
+                    <th>Mode</th>
+                    <th>Evaluator</th>
+                    <th class="num">Score</th>
+                    <th class="num">Issues</th>
+                    <th>Evaluated At</th>
+                    <th>Inspect</th>
+                  </tr>
+                </thead>
+                <tbody id="evaluationsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="pi-card pi-detail-panel hidden" id="evalDetailPanel">
+            <div class="pi-card-head">
+              <h3 id="evalDetailTitle">Evaluation Detail</h3>
+              <button class="pi-btn pi-btn-ghost" id="closeEvalDetailBtn" type="button">✕ Close</button>
+            </div>
+            <div id="evalDetailBody"></div>
+          </div>
+        </div>
+      </section>
+      <!-- 6. Root Cause Analysis (RCA) Dashboard (Phase 5) -->
+      <section class="pi-section" id="rca">
+        <div class="pi-section-head">
+          <div>
+            <h2>Root Cause Analysis</h2>
+            <span class="pi-section-note">Suspected incidents are drafted automatically; <strong>human confirmation is required</strong> before any cause becomes <code>CONFIRMED</code>.</span>
+          </div>
+          <button class="pi-btn pi-btn-primary" id="detectRcaBtn" type="button">⌕ Detect Incidents</button>
+        </div>
+
+        <div class="pi-analytics-stack">
+          <div class="pi-kpi-grid rca-kpi-grid" id="rcaKpiGrid"></div>
+
+          <div class="pi-grid-2">
+            <div class="pi-card pi-analytics-card">
+              <div class="pi-card-head">
+                <h3>Failure Category Distribution</h3>
+                <span class="pi-chip">9 Categories</span>
+              </div>
+              <div id="rcaCategoryBox"></div>
+            </div>
+            <div class="pi-card pi-analytics-card">
+              <div class="pi-card-head">
+                <h3>Incident Trends &amp; Repeated Groups</h3>
+                <span class="pi-chip">UTC Daily</span>
+              </div>
+              <div id="rcaTrendBox"></div>
+            </div>
+          </div>
+
+          <div class="pi-card pi-table-card pi-analytics-table-card">
+            <div class="pi-card-head">
+              <h3>Incident Register</h3>
+              <span class="pi-chip">Human-Confirmed Gate</span>
+            </div>
+            <div class="pi-table-wrap">
+              <table class="pi-table">
+                <thead>
+                  <tr>
+                    <th>Incident ID</th>
+                    <th>Call / Campaign</th>
+                    <th>Category</th>
+                    <th>Severity</th>
+                    <th>Investigation</th>
+                    <th>Root Cause Status</th>
+                    <th>Retest</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="rcaTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="pi-card pi-detail-panel hidden" id="rcaDetailPanel">
+            <div class="pi-card-head">
+              <h3 id="rcaDetailTitle">Incident Detail</h3>
+              <button class="pi-btn pi-btn-ghost" id="closeRcaDetailBtn" type="button">✕ Close</button>
+            </div>
+            <div id="rcaDetailBody"></div>
+          </div>
+        </div>
+      </section>
+      <!-- 7. Prompt Version Management (Phase 6) -->
+      <section class="pi-section" id="prompts">
+        <div class="pi-section-head">
+          <div>
+            <h2>7. Prompt Version Management</h2>
+            <span class="pi-section-note">Immutable version history, atomic single-active-per-agent, readable diff comparison &amp; safe rollback.</span>
+          </div>
+          <button class="pi-btn pi-btn-primary" id="runPromptSimBtn" type="button">▶ Test Prompt (SIMULATION)</button>
+        </div>
+
+        <div class="pi-grid-2" style="margin-bottom:16px;">
+          <div class="pi-card">
+            <div class="pi-card-head">
+              <h3>Create New Prompt Version</h3>
+              <span class="pi-chip">Immutable</span>
+            </div>
+            <form id="newPromptForm" style="display:flex;flex-direction:column;gap:10px;">
+              <div class="pi-filter-group">
+                <label>Agent</label>
+                <select id="promptAgentSelect" required></select>
+              </div>
+              <div class="pi-filter-group">
+                <label>Version Label</label>
+                <input type="text" id="promptLabelInput" placeholder="e.g. V2 — Reduced repetition &amp; tighter budget ask" required style="border:1px solid #E2E8F0;border-radius:8px;padding:7px 10px;font-size:13px;" />
+              </div>
+              <div class="pi-filter-group">
+                <label>System Prompt Content</label>
+                <textarea id="promptContentInput" rows="4" required placeholder="Enter full system prompt..." style="border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;font-size:12.5px;font-family:monospace;"></textarea>
+              </div>
+              <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+                <input type="text" id="promptSummaryInput" placeholder="Change summary..." style="flex:1;border:1px solid #E2E8F0;border-radius:8px;padding:7px 10px;font-size:12.5px;" />
+                <label style="font-size:12px;display:flex;align-items:center;gap:6px;"><input type="checkbox" id="promptActivateCheck" /> Activate immediately</label>
+                <button class="pi-btn pi-btn-primary" type="submit">Save New Version</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="pi-card prompt-compare-card">
+            <div class="pi-card-head">
+              <h3>Compare Prompt Versions</h3>
+              <button class="pi-btn" id="comparePromptsBtn" type="button">Compare</button>
+            </div>
+            <div class="prompt-compare-controls">
+              <select class="prompt-compare-select" id="compareSelectA" aria-label="Prompt version A"></select>
+              <select class="prompt-compare-select" id="compareSelectB" aria-label="Prompt version B"></select>
+            </div>
+            <div id="promptCompareResult" style="max-height:240px;overflow-y:auto;font-size:12px;">
+              <div class="pi-empty" style="padding:18px;">Select two versions and click Compare to view readable text diffs and real evaluation scores.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pi-card pi-table-card">
+          <div class="pi-table-wrap">
+            <table class="pi-table">
+              <thead>
+                <tr>
+                  <th>Version</th>
+                  <th>Agent</th>
+                  <th>Status</th>
+                  <th>Created By</th>
+                  <th class="num">Evals</th>
+                  <th class="num">Avg Score</th>
+                  <th>Created</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="promptsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="pi-card hidden" id="promptSimPanel" style="margin-top:16px;">
+          <div class="pi-card-head">
+            <h3>Prompt Simulation Test Results ($0 — Local)</h3>
+            <button class="pi-btn pi-btn-ghost" id="closePromptSimBtn" type="button">✕ Close</button>
+          </div>
+          <div id="promptSimBody"></div>
+        </div>
+      </section>
+      <!-- 8. AI Agent Testing Framework (Phase 7) -->
+      <!-- 8. Agent Testing Framework (Phase 7) -->
+      <section class="pi-section" id="testing">
+        <div class="pi-section-head">
+          <div>
+            <h2>Agent Testing Framework</h2>
+            <span class="pi-section-note"><code>TEXT_SIMULATION</code> validates dialog &amp; workflow rules locally ($0) — does <strong>not</strong> validate live microphone audio, STT accuracy, or telephony.</span>
+          </div>
+          <button class="pi-btn pi-btn-primary" id="runCoreSuiteBtn" type="button">▶ Run Core Suite (15 Categories)</button>
+        </div>
+
+        <div class="pi-analytics-stack">
+          <div class="pi-kpi-grid testing-kpi-grid" id="testingKpiGrid"></div>
+
+          <div class="pi-card pi-table-card pi-analytics-table-card">
+            <div class="pi-card-head">
+              <h3>Test Execution History</h3>
+              <span class="pi-chip">15 Categories • TEXT_SIMULATION</span>
+            </div>
+            <div class="pi-table-wrap">
+              <table class="pi-table">
+                <thead>
+                  <tr>
+                    <th>Test Code / Scenario</th>
+                    <th>Category</th>
+                    <th>Lang</th>
+                    <th>Method</th>
+                    <th>Result</th>
+                    <th class="num">Duration</th>
+                    <th class="num">Ext. Latency</th>
+                    <th>Executed At</th>
+                  </tr>
+                </thead>
+                <tbody id="testingHistoryBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+      <!-- 9. Business Funnel Analytics & Drop-off Diagnostics (Phase 8) -->
+      <section class="pi-section" id="business-funnel">
+        <div class="pi-section-head">
+          <div>
+            <h2>Business Funnel &amp; Drop-off Diagnostics</h2>
+            <span class="pi-section-note">8-stage distinct-lead voice funnel, drop-off ranking, lead source breakdown &amp; SQL insights.</span>
+          </div>
+          <div class="pi-analytics-section-meta">
+            <span class="pi-chip" id="periodCompBadge">Period comparison loading...</span>
+          </div>
+        </div>
+
+        <div class="pi-analytics-stack">
+          <div class="pi-card pi-analytics-card">
+            <div class="pi-card-head"><h3>8-Stage Complete Voice Funnel</h3><span class="pi-chip">Strict Sequential Cohort</span></div>
+            <div id="p8FunnelBox"></div>
+          </div>
+
+          <div class="pi-grid-2">
+            <div class="pi-card pi-analytics-card">
+              <div class="pi-card-head"><h3>Largest Drop-Off Points</h3><span class="pi-chip">Possible vs Confirmed</span></div>
+              <div id="p8DropOffBox"></div>
+            </div>
+            <div class="pi-card pi-analytics-card">
+              <div class="pi-card-head"><h3>Lead Source Performance</h3><span class="pi-chip">By leads.source</span></div>
+              <div id="p8SourceBox"></div>
+            </div>
+          </div>
+
+          <div class="pi-grid-2">
+            <div class="pi-card pi-analytics-card">
+              <div class="pi-card-head"><h3>Technical Failure Correlation</h3><span class="pi-chip">Correlation ≠ Causation</span></div>
+              <div id="p8CorrelationBox"></div>
+            </div>
+            <div class="pi-card pi-analytics-card">
+              <div class="pi-card-head"><h3>Deterministic Business Insights</h3><span class="pi-chip">SQL-Derived</span></div>
+              <div id="p8InsightsBox"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <!-- 10. Professional Reports (Phase 9) -->
+      <section class="pi-section" id="reports">
+        <div class="pi-section-head">
+          <div>
+            <h2>Reports</h2>
+            <span class="pi-section-note">Generate reproducible JSON, Markdown, or printable HTML (Save as PDF) reports directly from PostgreSQL.</span>
+          </div>
+          <div class="reports-controls">
+            <select class="reports-select" id="reportTypeSelect" aria-label="Report type">
+              <option value="TECHNICAL_OPERATIONS">Technical Operations Report</option>
+              <option value="BUSINESS_PERFORMANCE">Business Performance Report</option>
+            </select>
+            <select class="reports-select" id="reportFormatSelect" aria-label="Report format">
+              <option value="JSON">JSON</option>
+              <option value="MARKDOWN">Markdown</option>
+              <option value="HTML">Printable HTML (PDF)</option>
+            </select>
+            <button class="pi-btn pi-btn-primary" id="generateReportBtn" type="button">Generate Report</button>
+          </div>
+        </div>
+
+        <div class="pi-analytics-stack">
+          <div class="pi-card pi-detail-panel hidden" id="reportPreviewPanel">
+            <div class="pi-card-head">
+              <h3 id="reportPreviewTitle">Generated Report Preview</h3>
+              <div class="reports-preview-actions">
+                <a class="pi-btn" id="dlReportJson" href="#" target="_blank">JSON</a>
+                <a class="pi-btn" id="dlReportMd" href="#" target="_blank">Markdown</a>
+                <a class="pi-btn pi-btn-primary" id="dlReportHtml" href="#" target="_blank">Printable HTML</a>
+              </div>
+            </div>
+            <pre class="reports-preview-body" id="reportPreviewBody"></pre>
+          </div>
+
+          <div class="pi-card pi-table-card pi-analytics-table-card">
+            <div class="pi-card-head">
+              <h3>Report History</h3>
+              <span class="pi-chip">JSON • Markdown • Printable HTML</span>
+            </div>
+            <div class="pi-table-wrap">
+              <table class="pi-table">
+                <thead>
+                  <tr>
+                    <th>Report ID</th>
+                    <th>Type</th>
+                    <th>Mode</th>
+                    <th>Format</th>
+                    <th>Generated By</th>
+                    <th>Generated At</th>
+                    <th>Exports</th>
+                  </tr>
+                </thead>
+                <tbody id="reportsHistoryBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/auth-client.js"></script>
+  <script src="/js/nav.js"></script>
+  <script src="/js/intelligence.js"></script>
+</body>
+</html>
